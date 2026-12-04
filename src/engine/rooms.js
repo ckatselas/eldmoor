@@ -31,6 +31,83 @@ function stoneLines(b, x, y, w, h) {
 }
 
 
+
+// ---------- one continuous world ----------
+// Backdrop features are placed by WORLD x (column * 160 + x) so skylines, hills, trees,
+// clouds and mountains carry straight across screen edges.
+const TILE = 160;
+const wx0 = (room) => (room.at ? room.at[0] * TILE : 0);
+const hash = (k, s = 0) => {
+  let t = Math.imul((k | 0) ^ Math.imul(s + 1, 0x9E3779B1), 0x85EBCA6B); t ^= t >>> 13;
+  t = Math.imul(t, 0xC2B2AE35); t ^= t >>> 16; return (t >>> 0) / 4294967296;
+};
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+function skyW(b, room, c = 9) {
+  b.rect(0, 0, W, 48, c);
+  const o = wx0(room) + (room.at ? room.at[1] * 37 : 0);
+  for (let k = Math.floor((o - 60) / 90); k <= Math.floor((o + W + 60) / 90); k++) {
+    const cx = Math.round(k * 90 + hash(k, 1) * 50 - o), cy = 7 + Math.floor(hash(k, 2) * 16);
+    cloud(b, cx, cy, 0.6 + hash(k, 3) * 0.5);
+  }
+}
+const hillY = (w) => Math.round(35 + 3 * Math.sin(w / 37) + 2 * Math.sin(w / 13 + 1));
+function hillsW(b, room, x1 = 0, x2 = W) {
+  const o = wx0(room);
+  for (let x = Math.max(0, x1); x < Math.min(W, x2); x++) { const h = hillY(o + x); b.rect(x, h, 1, 46 - h, [2, 3]); }
+}
+// round deciduous treeline; dens(worldX) 0..1 thins it out
+function treesW(b, room, x1 = -12, x2 = W + 12, dens = () => 1) {
+  const o = wx0(room);
+  for (let k = Math.floor((o + x1) / 6) - 2; k <= Math.ceil((o + x2) / 6) + 2; k++) {
+    const w = k * 6 + Math.floor(hash(k, 4) * 4), x = w - o;
+    if (x < x1 || x > x2 || hash(k, 6) > dens(w)) continue;
+    const r = hash(k, 5);
+    b.ellipse(x, 44 - Math.round(r * 2), 4 + Math.round(r * 4), 4 + Math.round(r * 4), [2, 0]);
+  }
+  for (let x = Math.max(0, x1); x < Math.min(W, x2); x++) {
+    if (hash(Math.floor((o + x) / 3), 7) < dens(o + x)) b.rect(x, 44, 1, 4, [2, 0]);
+  }
+}
+// pointed pine wall used around the Pinewood
+const pineDens = (w) => 0.75 * clamp01((w - 120) / 50) * clamp01((330 - w) / 50);
+function pinesW(b, room) {
+  const o = wx0(room);
+  for (let k = Math.floor(o / 4) - 4; k <= Math.ceil((o + W) / 4) + 4; k++) {
+    const w = k * 4 + Math.floor(hash(k, 8) * 3), x = w - o;
+    if (hash(k, 9) > pineDens(w)) continue;
+    const h = 14 + Math.floor(hash(k, 10) * 14), hw = 3 + Math.floor(hash(k, 11) * 3);
+    b.poly([x, 49 - h, x - hw, 50, x + hw, 50], 2);
+    b.poly([x, 49 - h, x, 50, x + hw, 50], [2, 0]);
+  }
+}
+const mtnH = (w) => Math.max(0, 1 - w / 290) ** 0.8 * (36 + 9 * Math.sin(w / 23) + 6 * Math.sin(w / 9 + 2));
+function mountainsW(b, room) {
+  const o = wx0(room);
+  for (let x = 0; x < W; x++) {
+    const w = o + x, h = mtnH(w);
+    if (h < 1) continue;
+    const top = Math.round(48 - h), lit = mtnH(w + 1) > mtnH(w - 1);
+    b.rect(x, top, 1, 48 - top, lit ? [7, 8] : 8);
+    if (h > 37) b.rect(x, top, 1, Math.round((h - 37) * 0.8) + 1, 15);
+  }
+}
+function groundW(b, c = 2, spk = 10, seed = 1, n = 320) { b.rect(0, 48, W, H - 48, c); b.speckle(0, 48, W, H - 48, spk, n, seed); }
+// fade this screen's ground into the neighbour's ground over the last 30 pixels of an edge
+function blendEdge(b, side, isMine, theirs, seed) {
+  const r = rng(seed);
+  for (let y = 48; y < H; y++) for (let i = 0; i < 30; i++) {
+    const x = side === 'e' ? W - 1 - i : i;
+    if (isMine(b.get(x, y)) && r() < (1 - i / 30) * 0.9) b.px(x, y, theirs(r));
+  }
+}
+const grassPx = (r) => (r() < 0.06 ? 10 : 2);
+function road(b, pts, w = 7) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], n = Math.ceil(Math.hypot(x2 - x1, (y2 - y1) * 2));
+    for (let t = 0; t <= n; t++) b.ellipse(Math.round(x1 + (x2 - x1) * t / n), Math.round(y1 + (y2 - y1) * t / n), w, Math.max(2, Math.round(w * 0.5)), [6, 14]);
+  }
+}
+
 // ---------- impassable screen edges ----------
 // walls: { w: [style, topY], e: [...], s: [style] } — drawn over the background and blocked by the engine.
 export const EDGE = { w: 9, e: W - 10, s: H - 13 };
@@ -166,11 +243,12 @@ export const ROOMS = {
   },
 
   gate: {
-    name: 'Castle Eldmoor', horizon: 0, exits: { w: 'lake', e: 'meadow', s: 'orchard' },
+    at: [1, 1], name: 'Castle Eldmoor', horizon: 0, exits: { w: 'lake', e: 'meadow', s: 'orchard' },
     desc: () => 'Castle Eldmoor rises before you, its grey towers flying the golden sun of the realm. A drawbridge crosses the dark moat to the open gate.',
     draw(b) {
-      sky(b, 62); cloud(b, 18, 10); cloud(b, 142, 22, 0.8);
-      treeline(b, 58, 5); ground(b, 62, 2, 10, 11);
+      skyW(b, this); hillsW(b, this); treesW(b, this);
+      groundW(b, 2, 10, 11);
+      road(b, [[80, 98], [80, 168]], 8); road(b, [[80, 130], [40, 130], [0, 130]], 7); road(b, [[80, 130], [120, 130], [160, 130]], 7);
       b.rect(40, 16, 80, 64, 7); stoneLines(b, 40, 16, 80, 64);
       [28, 114].forEach((x) => { b.rect(x, 4, 18, 76, 7); stoneLines(b, x, 4, 18, 76); for (let i = x; i < x + 18; i += 4) b.rect(i, 0, 2, 4, 7); b.rect(x + 7, 20, 3, 7, 0); });
       for (let i = 40; i < 114; i += 4) b.rect(i, 12, 2, 4, 7);
@@ -181,7 +259,6 @@ export const ROOMS = {
       b.speckle(4, 80, 152, 16, 9, 60, 4);
       b.rect(72, 79, 16, 18, 6); for (let y = 81; y < 97; y += 3) b.hline(72, 87, y, [6, 0]);
       b.line(70, 62, 72, 95, 8); b.line(89, 62, 87, 95, 8);
-      b.poly([72, 97, 88, 97, 102, 168, 58, 168], [6, 14]);
     },
     anim(b, c, t) { for (let i = 0; i < 6; i++) { const x = (i * 27 + (t >> 3)) % 140 + 10; b.px(x, 82 + (i * 5) % 13, 11); } },
     blocked: (x, y) => (y < 80 && !(x >= 74 && x <= 86)) || y < 60,
@@ -204,17 +281,17 @@ export const ROOMS = {
   },
 
   meadow: {
-    name: 'Stone Circle', horizon: 52, exits: { w: 'gate', e: 'river', n: 'chapel', s: 'crossroads' },
-    desc: (c) => `A ring of ancient standing stones sits in a sunny meadow full of wildflowers.${c.is('coin1') ? '' : ' Something glints in the grass to the southeast.'}`,
-    draw(b, c) {
-      sky(b, 48); cloud(b, 60, 12, 1.2); hills(b, 46); treeline(b, 50, 9); ground(b, 52, 2, 10, 21); flowers(b, 56, 30);
-      b.poly([0, 122, 50, 114, 100, 118, 160, 110, 160, 120, 100, 128, 50, 124, 0, 132], [6, 14]);
-      b.poly([78, 52, 86, 52, 84, 116, 74, 116], [6, 14]);
-      b.poly([74, 124, 86, 124, 92, 168, 70, 168], [6, 14]);
+    at: [2, 1], name: 'Stone Circle', horizon: 52, exits: { w: 'gate', e: 'river', n: 'chapel', s: 'crossroads' },
+    desc: (c) => `A ring of ancient standing stones sits in a sunny meadow full of wildflowers.${c.is('coin1') ? '' : ' Something glints in the grass to the east.'}`,
+    draw(b) {
+      skyW(b, this); hillsW(b, this); treesW(b, this);
+      groundW(b, 2, 10, 21); flowers(b, 56, 30);
+      road(b, [[0, 130], [40, 129], [80, 128]], 7); road(b, [[80, 128], [120, 129], [160, 130]], 7);
+      road(b, [[80, 128], [82, 96], [84, 70], [80, 50]], 6); road(b, [[80, 128], [80, 168]], 8);
     },
     anim(b, c, t) { if (!c.is('coin1')) glint(b, 118, 142, t); },
-    props: () => [standing(60, 92), standing(100, 92), standing(48, 106), standing(112, 106), standing(80, 84), standing(64, 146)],
-    hotspots: (c) => [{ n: 'stones', r: [42, 66, 76, 46] }, ...(c.is('coin1') ? [] : [{ n: 'coin', r: [112, 136, 12, 10], at: [118, 144] }])],
+    props: () => [standing(40, 86), standing(62, 90), standing(66, 104), standing(40, 112), standing(16, 104), standing(18, 90)],
+    hotspots: (c) => [{ n: 'stones', r: [8, 66, 66, 48] }, ...(c.is('coin1') ? [] : [{ n: 'coin', r: [112, 136, 12, 10], at: [118, 144] }])],
     look: {
       stones: 'Six weathered standing stones. Faint runes spiral around each one, but you cannot read them.',
       grass: (c) => (c.is('coin1') ? 'Soft grass and wildflowers.' : 'Among the wildflowers to the southeast, something small and golden catches the sun.'),
@@ -228,27 +305,30 @@ export const ROOMS = {
   },
 
   river: {
-    name: 'River Crossing', walls: { e: ['rocks', 44] }, horizon: 50, exits: { w: 'meadow', n: 'cliff', s: 'beach' },
-    desc: (c) => `A swift river cuts across the land, crossed by a narrow wooden footbridge. ${c.is('rope') ? 'An old mooring post stands on the north bank.' : 'An old mooring post on the north bank has a coil of rope hanging from it.'}`,
+    at: [3, 1], name: 'River Crossing', walls: { e: ['rocks', 40] }, horizon: 52, exits: { w: 'meadow', n: 'cliff', s: 'beach' },
+    desc: (c) => `A swift river springs from the rocks and races east to the sea, crossed by a narrow wooden footbridge. ${c.is('rope') ? 'An old mooring post stands on the north bank.' : 'An old mooring post on the north bank has a coil of rope hanging from it.'}`,
     draw(b, c) {
-      sky(b, 42); cloud(b, 120, 14); treeline(b, 44, 13); ground(b, 48, 2, 10, 31);
-      b.poly([0, 98, 160, 94, 160, 116, 0, 120], 1);
-      b.speckle(0, 95, 160, 24, 9, 90, 7);
-      b.hline(0, 160, 97, [1, 9]);
-      for (let x = 14; x < 44; x += 3) { b.line(x, 136, x - 1, 126 + (x % 5), 2); b.px(x - 1, 125 + (x % 5), 6); }
+      skyW(b, this); hillsW(b, this); treesW(b, this);
+      groundW(b, 2, 10, 31);
+      b.rect(146, 40, 14, 128, 1); b.speckle(146, 40, 14, 128, 9, 40, 3);
+      road(b, [[0, 130], [40, 130], [68, 125]], 7); road(b, [[68, 90], [68, 70], [68, 50]], 6);
+      b.poly([16, 100, 160, 96, 160, 118, 16, 122], 1); b.ellipse(16, 111, 5, 11, 1);
+      b.speckle(10, 97, 150, 24, 9, 90, 7); b.hline(16, 160, 99, [1, 9]);
+      [[8, 104, 6, 4], [6, 116, 5, 4], [14, 124, 6, 3], [12, 98, 5, 3]].forEach(([x, y, rx, ry]) => { b.ellipse(x, y, rx + 1, ry + 1, 0); b.ellipse(x, y, rx, ry, 8); b.ellipse(x - 1, y - 1, rx - 2, ry - 2, [7, 8]); });
+      for (let x = 92; x < 124; x += 3) { b.line(x, 136, x - 1, 126 + (x % 5), 2); b.px(x - 1, 125 + (x % 5), 6); }
       b.rect(60, 90, 16, 32, 6); for (let y = 92; y < 122; y += 3) b.hline(60, 75, y, [6, 0]);
       b.rect(59, 86, 1, 36, 6); b.rect(76, 86, 1, 36, 6); b.hline(59, 76, 86, 6);
       b.rect(120, 74, 3, 16, 6); b.px(121, 73, 6);
       if (!c.is('rope')) { b.ellipse(126, 86, 4, 2, 14); b.ellipse(126, 86, 2, 1, 6); b.line(122, 78, 124, 84, 14); }
     },
     anim(b, c, t) {
-      for (let i = 0; i < 10; i++) { const x = (i * 17 + (t >> 2)) % 160; b.px(x, 100 + (i * 7) % 16, 15); }
-      if (!c.is('coin2')) glint(b, 30, 140, t);
+      for (let i = 0; i < 10; i++) { const x = 20 + (i * 17 + (t >> 2)) % 124; b.px(x, 100 + (i * 7) % 16, 15); }
+      if (!c.is('coin2')) glint(b, 104, 134, t);
     },
-    hazard: (x, y) => { const top = 98 - 4 * x / 160, bot = 120 - 4 * x / 160; return y >= top && y <= bot && !(x >= 61 && x <= 75) ? 'river' : null; },
-    blocked: (x, y) => y < 50 || ((y > 86 && y < 124) && (x === 60 || x === 76)) || inR(x, y, 119, 86, 5, 4),
+    hazard: (x, y) => { const top = 100 - (x - 16) * 4 / 144, bot = 122 - (x - 16) * 4 / 144; return x >= 18 && y >= top && y <= bot && !(x >= 61 && x <= 75) ? 'river' : null; },
+    blocked: (x, y) => y < 52 || inE(x, y, 9, 110, 9, 16) || ((y > 86 && y < 124) && (x === 60 || x === 76)) || inR(x, y, 119, 86, 5, 4),
     hotspots: (c) => [{ n: 'water', r: [0, 94, 58, 26] }, { n: 'bridge', r: [58, 84, 20, 40] }, { n: 'post', r: [118, 70, 8, 20], at: [124, 94] },
-      ...(c.is('rope') ? [] : [{ n: 'rope', r: [120, 80, 12, 10], at: [126, 94] }]), { n: 'reeds', r: [10, 122, 36, 18], at: [30, 146] }],
+      ...(c.is('rope') ? [] : [{ n: 'rope', r: [120, 80, 12, 10], at: [126, 94] }]), { n: 'reeds', r: [88, 120, 40, 18], at: [104, 142] }],
     look: {
       water: 'The river runs fast and cold. Only a fool would try to swim it.',
       bridge: 'A narrow wooden footbridge. It creaks, but it holds.',
@@ -262,16 +342,18 @@ export const ROOMS = {
         if (!c.near(124, 92, 20)) return c.far(), true;
         c.set('rope'); c.add('rope'); c.score('rope', 4); c.sfx('get'); c.say('You lift the coil of rope off the old post. It\'s long and sturdy.'); return true;
       }
-      if (v === 'get' && (o === 'coin' || o === 'reeds') && !c.is('coin2')) return c.coin('coin2', 30, 142, 'You part the reeds and find a gold coin tangled in the stems.');
+      if (v === 'get' && (o === 'coin' || o === 'reeds') && !c.is('coin2')) return c.coin('coin2', 104, 136, 'You part the reeds and find a gold coin tangled in the stems.');
       return false;
     },
   },
 
   lake: {
-    name: 'Mirror Lake', walls: { w: ['hedge', 40] }, horizon: 46, exits: { n: 'mountain', e: 'gate', s: 'swamp' },
+    at: [0, 1], name: 'Mirror Lake', walls: { w: ['hedge', 40] }, horizon: 52, exits: { n: 'mountain', e: 'gate', s: 'swamp' },
     desc: () => 'A still blue lake reflects the sky like a mirror. A rickety wooden dock juts out over the water.',
     draw(b) {
-      sky(b, 38); cloud(b, 100, 12, 0.9); hills(b, 38); treeline(b, 42, 17); ground(b, 46, 2, 10, 41); flowers(b, 120, 9);
+      skyW(b, this); hillsW(b, this); treesW(b, this);
+      groundW(b, 2, 10, 41); flowers(b, 130, 9);
+      road(b, [[160, 130], [130, 130]], 7); road(b, [[130, 50], [132, 100], [130, 168]], 6); road(b, [[132, 100], [126, 96]], 4);
       b.ellipse(60, 98, 60, 31, [6, 14]); b.ellipse(60, 98, 56, 28, 1);
       b.ellipse(48, 90, 30, 8, [1, 9]);
       b.rect(96, 92, 30, 6, 6); for (let x = 98; x < 126; x += 3) b.rect(x, 92, 1, 6, [6, 0]);
@@ -292,34 +374,33 @@ export const ROOMS = {
   },
 
   mountain: {
-    name: 'Grey Peaks', walls: { w: ['rocks', 70] }, horizon: 0, wolves: true, exits: { e: 'forest', s: 'lake' },
+    at: [0, 0], name: 'Grey Peaks', walls: { w: ['rocks', 30] }, horizon: 0, wolves: true, exits: { e: 'forest', s: 'lake' },
     desc: () => 'Jagged grey mountains loom over a rocky slope. A dark cave yawns in the mountainside. You hear slow, heavy breathing from inside.',
     draw(b) {
-      sky(b, 74); cloud(b, 130, 8, 0.7);
-      b.poly([0, 76, 0, 22, 28, 6, 52, 30, 86, 2, 126, 28, 160, 10, 160, 76], 8);
-      b.poly([28, 6, 52, 30, 40, 40, 20, 30], [7, 8]); b.poly([86, 2, 126, 28, 110, 44, 90, 30], [7, 8]);
-      b.poly([28, 6, 34, 12, 24, 13], 15); b.poly([86, 2, 94, 9, 80, 9], 15); b.poly([160, 10, 160, 18, 150, 16], 15);
-      ground(b, 74, [6, 8], 7, 51, 200);
-      b.ellipse(72, 64, 12, 10, 0); b.rect(60, 64, 25, 11, 0); b.ellipse(72, 64, 13, 11, null);
-      b.line(59, 75, 62, 56, 7); b.line(85, 75, 82, 56, 7);
+      skyW(b, this); mountainsW(b, this); pinesW(b, this);
+      b.ellipse(72, 40, 11, 9, 0); b.rect(61, 40, 23, 9, 0);
+      b.line(60, 48, 62, 33, 7); b.line(84, 48, 82, 33, 7);
+      b.rect(0, 48, W, H - 48, [6, 8]); b.speckle(0, 48, W, H - 48, 7, 200, 51);
+      blendEdge(b, 'e', (c) => c === 6 || c === 8 || c === 7, grassPx, 52);
+      road(b, [[72, 50], [96, 80], [118, 104], [160, 108]], 6); road(b, [[118, 104], [130, 140], [130, 168]], 6);
     },
-    props: () => [rock(30, 122, 9, 5), rock(130, 104, 11, 6), rock(112, 152, 6, 4), rock(18, 92, 5, 3)],
-    blocked: (x, y) => y < 76 && !(x >= 63 && x <= 81 && y >= 66),
-    trigger(c) { if (c.s.y < 70 && c.s.x >= 63 && c.s.x <= 81) c.go('cave', 80, 160); },
-    hotspots: () => [{ n: 'cave', r: [58, 52, 28, 24], at: [72, 80] }, { n: 'mountain', r: [0, 0, 160, 50] }],
+    props: () => [rock(36, 122, 9, 5), rock(28, 80, 5, 3), rock(90, 148, 6, 4), rock(148, 80, 7, 4)],
+    blocked: (x, y) => y < 50 && !(x >= 63 && x <= 81 && y >= 42),
+    trigger(c) { if (c.s.y < 46 && c.s.x >= 63 && c.s.x <= 81) c.go('cave', 80, 160); },
+    hotspots: () => [{ n: 'cave', r: [58, 28, 28, 22], at: [72, 56] }, { n: 'mountain', r: [0, 0, 160, 30] }],
     look: {
       cave: 'A dark cave mouth. Deep, slow snoring drifts out of the darkness.',
       mountain: 'The Grey Peaks. Their tops are white with snow all year.',
       rocks: 'Big grey boulders, tumbled down from the peaks.',
     },
     act(v, o, io, c) {
-      if (v === 'enter' && (o === 'cave' || o === null)) { if (c.near(72, 78, 26)) c.go('cave', 80, 160); else c.far(); return true; }
+      if (v === 'enter' && (o === 'cave' || o === null)) { if (c.near(72, 56, 26)) c.go('cave', 80, 160); else c.far(); return true; }
       return false;
     },
   },
 
   cave: {
-    name: 'Bear Cave', horizon: 64, exits: { s: ['mountain', 72, 82] },
+    name: 'Bear Cave', horizon: 64, exits: { s: ['mountain', 72, 58] },
     desc: (c) => (c.is('bear') ? `The cave is empty now apart from old bones and a musty smell.${c.has('lantern') ? '' : ' The Warden\'s Lantern glows softly on the floor!'}`
       : 'An enormous brown bear is sleeping deep in the cave, curled around something that glows with a steady golden light.'),
     draw(b) {
@@ -370,19 +451,19 @@ export const ROOMS = {
   },
 
   forest: {
-    name: 'Pinewood', walls: { s: ['hedge'] }, horizon: 0, wolves: true, exits: { w: 'mountain', e: 'chapel' },
+    at: [1, 0], name: 'Pinewood', walls: { s: ['hedge'] }, horizon: 0, wolves: true, exits: { w: 'mountain', e: 'chapel' },
     desc: (c) => `Tall pines crowd close around a winding path. In a great oak, bees buzz around a fat wild beehive.${c.has('honey') || c.is('bear') ? '' : ' It smells of honey.'}`,
     draw(b) {
-      sky(b, 40); treeline(b, 30, 3); b.rect(0, 30, W, 30, [2, 0]); treeline(b, 52, 8);
-      ground(b, 58, 2, 6, 71, 250);
-      b.poly([0, 104, 60, 100, 110, 108, 160, 102, 160, 116, 110, 120, 60, 114, 0, 118], [6, 14]);
+      skyW(b, this); mountainsW(b, this); treesW(b, this, -12, W + 12, (w) => clamp01((w - 270) / 50)); pinesW(b, this);
+      groundW(b, 2, 6, 71, 250);
+      road(b, [[0, 108], [50, 104], [100, 112], [160, 108]], 7);
     },
     anim(b, c, t) { for (let i = 0; i < 5; i++) { const a = t / 9 + i * 1.3; b.px(113 + Math.cos(a) * 6, 66 + Math.sin(a * 1.7) * 5, i % 2 ? 0 : 14); } },
     props: () => [
-      pine(14, 80, 34), pine(42, 66, 26), pine(60, 76, 30), pine(140, 88, 36), pine(132, 160, 46), pine(18, 140, 40), pine(64, 150, 32), pine(96, 164, 30),
+      pine(14, 80, 34), pine(42, 66, 26), pine(60, 76, 30), pine(140, 88, 36), pine(134, 146, 40), pine(18, 140, 40), pine(64, 150, 32), pine(96, 148, 28),
       { ...oak(104, 98, 1.2), draw(b) { oak(104, 98, 1.2).draw(b); b.line(110, 56, 113, 61, 6); b.ellipse(113, 66, 3, 5, 14); b.hline(110, 116, 64, 6); b.hline(110, 116, 68, 6); b.px(113, 70, 0); } },
     ],
-    blocked: (x, y) => y < 62,
+    blocked: (x, y) => y < 54,
     hotspots: () => [{ n: 'hive', r: [107, 58, 13, 14], at: [108, 102] }, { n: 'tree', r: [88, 60, 34, 40] }],
     look: {
       hive: 'A big wild beehive hangs from a branch of the oak. Golden honey oozes from a crack in it. The bees seem lazy in the warm sun.',
@@ -404,12 +485,13 @@ export const ROOMS = {
   },
 
   chapel: {
-    name: 'Ruined Chapel', horizon: 0, exits: { w: 'forest', e: 'cliff', s: 'meadow' },
+    at: [2, 0], name: 'Ruined Chapel', horizon: 0, exits: { w: 'forest', e: 'cliff', s: 'meadow' },
     desc: (c) => (c.is('door') ? `The ruined chapel's stone door has sunk into the ground.${c.has('sunstone') ? ' The alcove behind it is empty.' : ' On the altar beyond it, the Sunstone blazes with golden light!'}`
       : 'The roofless ruins of an old chapel. A great stone slab blocks the doorway. A horn is carved into it.'),
     draw(b, c) {
-      sky(b, 70); cloud(b, 30, 14); cloud(b, 130, 30, 0.7);
-      treeline(b, 66, 23); ground(b, 70, 2, 10, 81);
+      skyW(b, this); hillsW(b, this); treesW(b, this, -12, W + 12, (w) => clamp01((w - 270) / 50)); pinesW(b, this);
+      groundW(b, 2, 10, 81);
+      road(b, [[0, 108], [40, 104], [80, 94]], 7); road(b, [[80, 82], [80, 168]], 8); road(b, [[80, 104], [120, 106], [160, 108]], 7);
       b.poly([28, 78, 28, 34, 40, 28, 52, 36, 62, 22, 72, 26, 80, 14, 88, 26, 100, 20, 112, 34, 122, 26, 132, 36, 132, 78], 7);
       for (let i = 0; i < 160; i++) { const x = 28 + ((i * 37) % 104), y = 14 + ((i * 53) % 64); if (b.get(x, y) === 7) b.px(x, y, 8); }
       stoneLines(b, 28, 38, 104, 40);
@@ -424,7 +506,7 @@ export const ROOMS = {
       } else {
         b.rect(72, 46, 16, 32, 0); b.ellipse(80, 46, 8, 6, 0); b.rect(74, 64, 12, 4, 7); b.rect(76, 68, 8, 10, 8);
       }
-      b.poly([30, 112, 34, 106, 42, 108, 46, 114], 8); b.poly([118, 128, 124, 120, 132, 124, 134, 130], 8);
+      b.poly([30, 136, 34, 130, 42, 132, 46, 138], 8); b.poly([118, 128, 124, 120, 132, 124, 134, 130], 8);
     },
     anim(b, c, t) {
       if (c.is('door') && !c.has('sunstone')) { b.ellipse(80, 61, 3, 2, 14); b.px(80, 61, 15); const k = (t >> 3) % 4; b.px(80 + [0, 4, 0, -4][k], 61 + [-3, 0, 3, 0][k], 15); }
@@ -455,14 +537,16 @@ export const ROOMS = {
   },
 
   cliff: {
-    name: 'Eagle Cliff', horizon: 0, exits: { w: 'chapel', s: 'river' },
+    at: [3, 0], name: 'Eagle Cliff', horizon: 0, exits: { w: 'chapel', s: 'river' },
     desc: (c) => `Windswept clifftops above the sea. A huge dead oak stands alone, and an eagle's nest sits high in its bare branches.${c.has('horn') ? '' : ' Something silver glints in the nest.'}`,
     draw(b, c) {
-      sky(b, 168); cloud(b, 40, 18); cloud(b, 120, 8, 0.6);
-      b.rect(0, 52, W, 4, [9, 1]); b.rect(136, 56, 24, 112, 1); b.speckle(136, 60, 24, 108, 9, 60, 3);
-      b.poly([0, 56, 124, 56, 134, 80, 130, 120, 138, 168, 0, 168], 2);
-      b.speckle(0, 58, 130, 110, 10, 220, 91);
-      b.poly([124, 56, 134, 80, 130, 120, 138, 168, 144, 168, 138, 120, 142, 80, 130, 56], [6, 8]);
+      skyW(b, this);
+      b.rect(92, 42, 68, 126, 1); b.speckle(92, 44, 68, 124, 9, 70, 3); b.hline(92, 159, 42, [9, 1]);
+      hillsW(b, this, 0, 96); treesW(b, this, -12, 92);
+      b.poly([0, 48, 124, 48, 134, 80, 130, 120, 138, 168, 0, 168], 2);
+      b.speckle(0, 50, 130, 118, 10, 220, 91);
+      b.poly([124, 48, 134, 80, 130, 120, 138, 168, 144, 168, 138, 120, 142, 80, 130, 48], [6, 8]);
+      road(b, [[0, 108], [40, 112], [66, 120]], 6); road(b, [[66, 120], [68, 168]], 6);
       if (c.is('roped')) b.line(64, 46, 64, 106, 14);
     },
     anim(b, c, t) { if (!c.has('horn')) glint(b, 70, 27, t); for (let i = 0; i < 4; i++) b.px(138 + ((i * 7 + (t >> 4)) % 22), 64 + i * 22, 15); },
@@ -475,7 +559,7 @@ export const ROOMS = {
         b.ellipse(70, 29, 7, 3, 6); b.hline(64, 76, 28, [6, 14]);
       },
     }],
-    blocked: (x, y) => y < 60,
+    blocked: (x, y) => y < 54,
     hazard: (x) => (x >= 128 ? 'cliff' : null),
     hotspots: (c) => [{ n: 'nest', r: [62, 22, 16, 10], at: [64, 116] }, { n: 'tree', r: [34, 26, 58, 88], at: [64, 116] }, { n: 'cliff', r: [126, 56, 34, 112] }],
     look: {
@@ -504,22 +588,24 @@ export const ROOMS = {
   },
 
   swamp: {
-    name: 'Murkfen', walls: { w: ['thicket', 46], s: ['thicket'] }, horizon: 50, exits: { n: 'lake', e: 'orchard' },
+    at: [0, 2], name: 'Murkfen', walls: { w: ['thicket', 88], s: ['thicket'] }, horizon: 52, exits: { n: 'lake', e: 'orchard' },
     desc: () => 'A gloomy fen of bog pools and dead trees. Smoke curls from the chimney of a crooked hut, where an old woman in a purple shawl stands sorting herbs.',
     draw(b) {
-      b.rect(0, 0, W, 50, [9, 7]); treeline(b, 46, 29);
-      ground(b, 50, [2, 6], 3, 101, 150);
-      [[110, 130, 22, 8], [36, 150, 18, 6], [134, 82, 16, 5]].forEach(([x, y, rx, ry]) => { b.ellipse(x, y, rx + 2, ry + 1, [2, 0]); b.ellipse(x, y, rx, ry, 3); b.hline(x - rx + 4, x - 2, y - 1, [3, 11]); });
-      b.line(142, 50, 144, 20, 8); b.line(143, 30, 152, 24, 8); b.line(143, 36, 134, 30, 8);
-      b.rect(32, 54, 40, 32, 6); for (let y = 58; y < 86; y += 6) b.hline(32, 71, y, [6, 0]);
-      b.poly([26, 56, 52, 36, 78, 56], 14); b.poly([26, 56, 52, 36, 78, 56], [14, 6]); b.hline(26, 78, 56, 6);
-      b.rect(62, 36, 5, 12, 8); b.rect(46, 70, 8, 16, 0); b.rect(36, 62, 6, 6, 0); b.px(39, 65, 14);
+      skyW(b, this); for (let x = 0; x < 120; x++) if ((x * 7) % 10 < 10 - x / 12) b.rect(x, 28, 1, 20, [9, 7]); hillsW(b, this); treesW(b, this);
+      groundW(b, [2, 6], 3, 101, 150);
+      blendEdge(b, 'e', (c) => c === 2 || c === 6 || c === 3, grassPx, 102);
+      road(b, [[130, 50], [112, 80], [94, 108], [124, 112], [160, 112]], 6);
+      [[110, 134, 20, 7], [36, 146, 16, 5], [56, 72, 14, 4]].forEach(([x, y, rx, ry]) => { b.ellipse(x, y, rx + 2, ry + 1, [2, 0]); b.ellipse(x, y, rx, ry, 3); b.hline(x - rx + 4, x - 2, y - 1, [3, 11]); });
+      b.line(142, 48, 144, 20, 8); b.line(143, 30, 152, 24, 8); b.line(143, 36, 134, 30, 8);
+      b.rect(10, 54, 40, 32, 6); for (let y = 58; y < 86; y += 6) b.hline(10, 49, y, [6, 0]);
+      b.poly([4, 56, 30, 36, 56, 56], [14, 6]); b.hline(4, 56, 56, 6);
+      b.rect(40, 36, 5, 12, 8); b.rect(24, 70, 8, 16, 0); b.rect(14, 62, 6, 6, 0); b.px(17, 65, 14);
     },
-    anim(b, c, t) { for (let i = 0; i < 4; i++) { const y = 34 - ((t / 4 + i * 6) % 24); b.px(64 + Math.sin(t / 15 + i) * 2, y, 7); } },
+    anim(b, c, t) { for (let i = 0; i < 4; i++) { const y = 34 - ((t / 4 + i * 6) % 24); b.px(42 + Math.sin(t / 15 + i) * 2, y, 7); } },
     props: () => [spriteProp(WOMAN, 84, 98, [80, 95, 9, 4])],
-    hazard: (x, y) => ([[110, 130, 20, 7], [36, 150, 16, 5], [134, 82, 14, 4]].some(([cx, cy, rx, ry]) => inE(x, y, cx, cy, rx, ry)) ? 'bog' : null),
-    blocked: (x, y) => y < 50 || inR(x, y, 30, 50, 44, 38),
-    hotspots: () => [{ n: 'woman', r: [78, 80, 14, 20], at: [84, 110] }, { n: 'hut', r: [26, 34, 52, 52] }, { n: 'water', r: [88, 120, 44, 18] }],
+    hazard: (x, y) => ([[110, 134, 18, 6], [36, 146, 14, 4], [56, 72, 12, 3]].some(([cx, cy, rx, ry]) => inE(x, y, cx, cy, rx, ry)) ? 'bog' : null),
+    blocked: (x, y) => y < 52 || inR(x, y, 8, 50, 44, 38),
+    hotspots: () => [{ n: 'woman', r: [78, 80, 14, 20], at: [84, 110] }, { n: 'hut', r: [4, 34, 52, 52] }, { n: 'water', r: [90, 126, 40, 16] }],
     look: {
       woman: 'A wrinkled old woman with bright eyes and a purple shawl. She is sorting bundles of strange herbs. She looks a bit hungry.',
       hut: 'A crooked little hut with a sagging straw roof. Smoke rises from the chimney.',
@@ -547,11 +633,12 @@ export const ROOMS = {
   },
 
   orchard: {
-    name: 'Royal Orchard', horizon: 44, exits: { n: 'gate', w: 'swamp', e: 'crossroads' },
+    at: [1, 2], name: 'Royal Orchard', horizon: 52, exits: { n: 'gate', w: 'swamp', e: 'crossroads' },
     desc: (c) => `Neat rows of apple trees, heavy with red fruit.${c.is('apple') ? '' : ' One low branch hangs within easy reach.'}`,
     draw(b) {
-      sky(b, 36); cloud(b, 50, 10); treeline(b, 38, 37); ground(b, 42, 2, 10, 111); flowers(b, 140, 12);
-      b.poly([74, 42, 86, 42, 92, 168, 68, 168], [6, 14]);
+      skyW(b, this); hillsW(b, this); treesW(b, this);
+      groundW(b, 2, 10, 111); flowers(b, 140, 12);
+      road(b, [[80, 48], [80, 150]], 8); road(b, [[0, 112], [80, 112], [160, 112]], 7);
       b.rect(0, 162, W, 6, 2);
       for (let x = 2; x < 160; x += 6) b.rect(x, 150, 2, 13, 6);
       b.rect(0, 153, W, 2, 6); b.rect(0, 158, W, 2, 6);
@@ -559,7 +646,7 @@ export const ROOMS = {
     },
     props: () => [oak(26, 76, 0.9, { apples: true }), oak(56, 84, 0.9, { apples: true }), oak(110, 80, 0.9, { apples: true }), oak(138, 86, 0.9, { apples: true }),
       oak(30, 128, 1, { apples: true }), oak(54, 142, 0.9, { apples: true }), oak(112, 126, 1, { apples: true }), oak(138, 142, 0.9, { apples: true })],
-    blocked: (x, y) => y < 44 || y > 148,
+    blocked: (x, y) => y < 52 || y > 148,
     hotspots: () => [[26, 76], [56, 84], [110, 80], [138, 86], [30, 128], [54, 142], [112, 126], [138, 142]].map(([x, y]) => ({ n: 'apple', r: [x - 12, y - 36, 24, 34], at: [x + (x < 80 ? 9 : -9), y + 2] })),
     look: {
       apple: 'Shiny red apples from the royal orchard.',
@@ -580,14 +667,14 @@ export const ROOMS = {
   },
 
   crossroads: {
-    name: 'Crossroads', walls: { s: ['hedge'] }, horizon: 48, wolves: true, exits: { n: 'meadow', w: 'orchard', e: 'beach' },
+    at: [2, 2], name: 'Crossroads', walls: { s: ['hedge'] }, horizon: 52, wolves: true, exits: { n: 'meadow', w: 'orchard', e: 'beach' },
     desc: () => 'Dusty roads meet at a weathered signpost. Nearby, a ring of bright red mushrooms grows in the grass.',
     draw(b, c) {
-      sky(b, 40); cloud(b, 110, 14, 1.1); hills(b, 40); treeline(b, 44, 43); ground(b, 48, 2, 10, 121);
-      b.poly([76, 48, 86, 48, 90, 120, 72, 120], [6, 14]);
-      b.poly([0, 104, 160, 100, 160, 116, 0, 122], [6, 14]);
-      if (!c.is('mushroom')) for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, x = 40 + Math.cos(a) * 12, y = 140 + Math.sin(a) * 6; b.rect(x, y - 1, 1, 2, 15); b.hline(x - 1, x + 1, y - 2, 4); b.px(x, y - 2, 15); }
-      else for (let i = 0; i < 7; i++) { const a = i / 8 * Math.PI * 2, x = 40 + Math.cos(a) * 12, y = 140 + Math.sin(a) * 6; b.rect(x, y - 1, 1, 2, 15); b.hline(x - 1, x + 1, y - 2, 4); b.px(x, y - 2, 15); }
+      skyW(b, this); hillsW(b, this); treesW(b, this);
+      groundW(b, 2, 10, 121);
+      road(b, [[80, 48], [80, 112]], 8); road(b, [[0, 112], [80, 112], [160, 112]], 7);
+      const n = c.is('mushroom') ? 7 : 8;
+      for (let i = 0; i < n; i++) { const a = i / 8 * Math.PI * 2, x = 40 + Math.cos(a) * 12, y = 140 + Math.sin(a) * 6; b.rect(x, y - 1, 1, 2, 15); b.hline(x - 1, x + 1, y - 2, 4); b.px(x, y - 2, 15); }
     },
     props: () => [{
       y: 96, foot: [94, 94, 4, 3],
@@ -615,19 +702,23 @@ export const ROOMS = {
   },
 
   beach: {
-    name: 'Grey Shore', walls: { s: ['rocks'] }, horizon: 48, exits: { w: 'crossroads', n: 'river' },
+    at: [3, 2], name: 'Grey Shore', walls: { s: ['rocks'] }, horizon: 52, exits: { w: 'crossroads', n: 'river' },
     desc: (c) => `Waves roll onto a sandy shore littered with driftwood.${c.has('bottle') ? '' : ' A green glass bottle lies half-buried in the sand.'}`,
     draw(b, c) {
-      sky(b, 46); cloud(b, 40, 16, 0.9); b.rect(0, 44, W, 4, [9, 1]);
-      ground(b, 48, 14, 6, 131, 200);
-      b.poly([112, 48, 160, 48, 160, 168, 124, 168], 1); b.speckle(112, 50, 48, 118, 9, 80, 5);
-      b.line(20, 120, 44, 116, 6); b.line(21, 121, 45, 117, 6); b.line(90, 150, 102, 146, 6);
+      skyW(b, this);
+      b.rect(0, 40, W, 8, [9, 1]); hillsW(b, this, 0, 56); treesW(b, this, -12, 48);
+      b.poly([36, 48, 50, 42, 80, 44, 110, 41, 128, 48], [14, 6]);
+      b.rect(0, 48, W, H - 48, 14); b.speckle(0, 48, W, H - 48, 6, 200, 131);
+      blendEdge(b, 'w', (c) => c === 14 || c === 6, grassPx, 132);
+      road(b, [[0, 112], [30, 112]], 7);
+      b.poly([136, 48, 160, 48, 160, 168, 122, 168], 1); b.speckle(124, 50, 36, 118, 9, 70, 5);
+      b.line(20, 124, 44, 120, 6); b.line(21, 125, 45, 121, 6); b.line(90, 150, 102, 146, 6);
       if (!c.has('bottle')) b.sprite(BOTTLE, 70, 134);
     },
-    anim(b, c, t) { const k = Math.sin(t / 30) * 2; b.line(112 + k, 48, 124 + k, 168, 15); for (let i = 0; i < 6; i++) b.px(120 + ((i * 11 + (t >> 3)) % 38), 60 + i * 18, 15); },
+    anim(b, c, t) { const k = Math.sin(t / 30) * 2; b.line(135 + k, 48, 121 + k, 168, 15); for (let i = 0; i < 6; i++) b.px(130 + ((i * 11 + (t >> 3)) % 28), 60 + i * 18, 15); },
     props: () => [rock(40, 74, 8, 5), rock(96, 100, 6, 4)],
-    hazard: (x, y) => (x > 112 + (y - 48) * 0.1 + 2 ? 'sea' : null),
-    hotspots: (c) => [{ n: 'water', r: [116, 48, 44, 120] }, ...(c.has('bottle') ? [] : [{ n: 'bottle', r: [64, 126, 12, 10], at: [74, 140] }])],
+    hazard: (x, y) => (x > 136 - (y - 48) * 0.12 + 1 ? 'sea' : null),
+    hotspots: (c) => [{ n: 'water', r: [126, 48, 34, 120] }, ...(c.has('bottle') ? [] : [{ n: 'bottle', r: [64, 126, 12, 10], at: [74, 140] }])],
     look: {
       water: 'Cold grey waves. The current looks strong.',
       bottle: (c) => (c.has('bottle') ? 'A green glass bottle. There\'s a rolled-up note inside.' : 'A green glass bottle, washed up by the tide. There seems to be a note inside!'),
