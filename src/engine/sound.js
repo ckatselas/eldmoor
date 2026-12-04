@@ -1,20 +1,51 @@
 // Single-voice square-wave "PC speaker" sound. All melodies are original.
 let ac = null, out = null, on = true, cur = [];
 
+// A tiny silent looping WAV. Playing it through an <audio> element inside a tap
+// switches iOS into "playback" mode, so the Ring/Silent switch no longer mutes us.
+function silentWav() {
+  const n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  let bin = ''; new Uint8Array(buf).forEach((b) => { bin += String.fromCharCode(b); });
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+let tag = null;
+
 export function unlock() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch (e) { /* older iOS */ }
+  try {
+    if (!tag) {
+      tag = document.createElement('audio');
+      tag.src = silentWav(); tag.loop = true; tag.setAttribute('playsinline', ''); tag.volume = 0.01;
+    }
+    if (tag.paused) tag.play().catch(() => {});
+  } catch (e) { /* */ }
   try {
     if (!ac) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ac = new AC();
       out = ac.createGain();
-      out.gain.value = 0.06;
+      out.gain.value = 0.09;
       out.connect(ac.destination);
     }
     if (ac.state !== 'running') ac.resume();
     const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource();
     s.buffer = b; s.connect(out); s.start(0);
   } catch (e) { /* ignore */ }
+}
+// iOS only lets audio start from certain gestures, so try on every one until it's running.
+if (typeof window !== 'undefined') {
+  const kick = () => { unlock(); if (ac && ac.state === 'running' && tag && !tag.paused) ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach((e) => window.removeEventListener(e, kick, true)); };
+  ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach((e) => window.addEventListener(e, kick, true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running') ac.resume().catch(() => {}); });
 }
 export const setOn = (v) => { on = v; if (!v) stop(); };
 export const isOn = () => on;
@@ -55,6 +86,7 @@ const THEME = 'D4:2 F4:1 A4:1 D5:2 C5:1 A4:1 A#4:2 A4:1 G4:1 A4:4 F4:2 G4:1 A4:1
 
 export function sfx(name) {
   if (!on || !ac) return;
+  if (ac.state !== 'running') ac.resume().catch(() => {});
   switch (name) {
     case 'theme': return seq(THEME, 0.15);
     case 'get': return seq('C5 E5 G5 C6:3', 0.06);
