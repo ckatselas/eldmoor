@@ -50,7 +50,7 @@ export const NOUNS = {
   sand: 'sand', beach: 'sand', shore: 'sand',
   grass: 'grass', flowers: 'grass', meadow: 'grass', ground: 'grass',
   reeds: 'reeds', reed: 'reeds', rushes: 'reeds',
-  wolf: 'wolf', throne: 'throne', banner: 'banner', banners: 'banner', carpet: 'carpet',
+  wolf: 'wolf', fence: 'fence', hedge: 'hedge', hedges: 'hedge', bushes: 'hedge', bush: 'hedge', thicket: 'hedge', throne: 'throne', banner: 'banner', banners: 'banner', carpet: 'carpet',
   path: 'path', road: 'path', sky: 'sky', me: 'me', myself: 'me', self: 'me', wren: 'me',
 };
 

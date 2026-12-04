@@ -1,4 +1,4 @@
-import { W, H } from './gfx.js';
+import { W, H, rng } from './gfx.js';
 import { KING, WOMAN, BEAR, LANTERN, BOTTLE } from './sprites.js';
 
 // ---------- helpers ----------
@@ -28,6 +28,43 @@ function stoneLines(b, x, y, w, h) {
     b.hline(x, x + w - 1, j, 8);
     for (let i = x + (row % 2) * 4 + 2; i < x + w; i += 8) b.rect(i, j - 4, 1, 4, 8);
   }
+}
+
+
+// ---------- impassable screen edges ----------
+// walls: { w: [style, topY], e: [...], s: [style] } — drawn over the background and blocked by the engine.
+export const EDGE = { w: 9, e: W - 10, s: H - 13 };
+export function drawWalls(b, room) {
+  const walls = room.walls || {};
+  for (const [side, [style, top = 0]] of Object.entries(walls)) {
+    const r = rng(side.charCodeAt(0) * 97 + room.id.length * 13);
+    const along = side === 's' ? [] : [];
+    if (side === 's') for (let x = -2; x < W + 6; x += 6 + Math.floor(r() * 4)) along.push([x, H - 5 - Math.floor(r() * 4)]);
+    else for (let y = top; y < H + 6; y += 5 + Math.floor(r() * 4)) along.push([side === 'w' ? 3 + Math.floor(r() * 3) : W - 4 - Math.floor(r() * 3), y]);
+    if (style === 'wall') {
+      const x0 = side === 'w' ? 0 : W - 8;
+      b.rect(x0, top, 8, H - top, 7); stoneLines(b, x0, top, 8, H - top);
+      b.rect(side === 'w' ? 7 : W - 8, top, 1, H - top, 8);
+      continue;
+    }
+    for (const [x, y] of along) {
+      const rx = 5 + Math.floor(r() * 3), ry = 4 + Math.floor(r() * 3);
+      if (style === 'hedge') {
+        b.ellipse(x, y, rx + 1, ry + 1, 0); b.ellipse(x, y, rx, ry, [2, 0]); b.ellipse(x - 1, y - 2, rx - 3, ry - 2, 2);
+        b.px(x - 2, y - 3, 10); b.px(x + 2, y - 1, 10);
+      } else if (style === 'rocks') {
+        b.ellipse(x, y, rx + 1, ry + 1, 0); b.ellipse(x, y, rx, ry, 8); b.ellipse(x - 1, y - 1, rx - 2, ry - 2, [7, 8]); b.px(x - 2, y - ry + 1, 15);
+      } else if (style === 'thicket') {
+        b.ellipse(x, y, rx, ry, [6, 0]);
+        for (let k = -rx; k <= rx; k += 2) { const h = 6 + Math.floor(r() * 7); b.line(x + k, y, x + k + (r() < 0.5 ? -1 : 1), y - h, k % 4 ? 2 : 6); b.px(x + k, y - h - 1, 6); }
+      }
+    }
+  }
+}
+export function wallBlocks(room, x, y) {
+  const w = room.walls;
+  if (!w) return false;
+  return (w.w && x < EDGE.w) || (w.e && x > EDGE.e) || (w.s && y > EDGE.s);
 }
 
 // ---------- props (depth-sorted scenery) ----------
@@ -85,7 +122,7 @@ const glint = (b, x, y, t) => { b.px(x, y, (t >> 4) % 3 === 0 ? 15 : 14); };
 // ---------- the realm ----------
 export const ROOMS = {
   throne: {
-    name: 'Throne Room', horizon: 72, exits: { s: ['gate', 80, 100] },
+    name: 'Throne Room', walls: { w: ['wall', 64], e: ['wall', 64] }, horizon: 72, exits: { s: ['gate', 80, 100] },
     desc: () => 'You stand in the great hall of Castle Eldmoor. Faded banners hang between tall stone pillars, and old King Oswin sits upon his worn oak throne.',
     draw(b) {
       b.rect(0, 0, W, 70, 8); stoneLines(b, 0, 0, W, 70);
@@ -191,7 +228,7 @@ export const ROOMS = {
   },
 
   river: {
-    name: 'River Crossing', horizon: 50, exits: { w: 'meadow', n: 'cliff', s: 'beach' },
+    name: 'River Crossing', walls: { e: ['rocks', 44] }, horizon: 50, exits: { w: 'meadow', n: 'cliff', s: 'beach' },
     desc: (c) => `A swift river cuts across the land, crossed by a narrow wooden footbridge. ${c.is('rope') ? 'An old mooring post stands on the north bank.' : 'An old mooring post on the north bank has a coil of rope hanging from it.'}`,
     draw(b, c) {
       sky(b, 42); cloud(b, 120, 14); treeline(b, 44, 13); ground(b, 48, 2, 10, 31);
@@ -231,7 +268,7 @@ export const ROOMS = {
   },
 
   lake: {
-    name: 'Mirror Lake', horizon: 46, exits: { n: 'mountain', e: 'gate', s: 'swamp' },
+    name: 'Mirror Lake', walls: { w: ['hedge', 40] }, horizon: 46, exits: { n: 'mountain', e: 'gate', s: 'swamp' },
     desc: () => 'A still blue lake reflects the sky like a mirror. A rickety wooden dock juts out over the water.',
     draw(b) {
       sky(b, 38); cloud(b, 100, 12, 0.9); hills(b, 38); treeline(b, 42, 17); ground(b, 46, 2, 10, 41); flowers(b, 120, 9);
@@ -255,7 +292,7 @@ export const ROOMS = {
   },
 
   mountain: {
-    name: 'Grey Peaks', horizon: 0, wolves: true, exits: { e: 'forest', s: 'lake' },
+    name: 'Grey Peaks', walls: { w: ['rocks', 70] }, horizon: 0, wolves: true, exits: { e: 'forest', s: 'lake' },
     desc: () => 'Jagged grey mountains loom over a rocky slope. A dark cave yawns in the mountainside. You hear slow, heavy breathing from inside.',
     draw(b) {
       sky(b, 74); cloud(b, 130, 8, 0.7);
@@ -333,7 +370,7 @@ export const ROOMS = {
   },
 
   forest: {
-    name: 'Pinewood', horizon: 0, wolves: true, exits: { w: 'mountain', e: 'chapel' },
+    name: 'Pinewood', walls: { s: ['hedge'] }, horizon: 0, wolves: true, exits: { w: 'mountain', e: 'chapel' },
     desc: (c) => `Tall pines crowd close around a winding path. In a great oak, bees buzz around a fat wild beehive.${c.has('honey') || c.is('bear') ? '' : ' It smells of honey.'}`,
     draw(b) {
       sky(b, 40); treeline(b, 30, 3); b.rect(0, 30, W, 30, [2, 0]); treeline(b, 52, 8);
@@ -467,7 +504,7 @@ export const ROOMS = {
   },
 
   swamp: {
-    name: 'Murkfen', horizon: 50, exits: { n: 'lake', e: 'orchard' },
+    name: 'Murkfen', walls: { w: ['thicket', 46], s: ['thicket'] }, horizon: 50, exits: { n: 'lake', e: 'orchard' },
     desc: () => 'A gloomy fen of bog pools and dead trees. Smoke curls from the chimney of a crooked hut, where an old woman in a purple shawl stands sorting herbs.',
     draw(b) {
       b.rect(0, 0, W, 50, [9, 7]); treeline(b, 46, 29);
@@ -515,14 +552,18 @@ export const ROOMS = {
     draw(b) {
       sky(b, 36); cloud(b, 50, 10); treeline(b, 38, 37); ground(b, 42, 2, 10, 111); flowers(b, 140, 12);
       b.poly([74, 42, 86, 42, 92, 168, 68, 168], [6, 14]);
-      b.hline(0, 160, 160, 6); for (let x = 2; x < 160; x += 8) b.rect(x, 154, 1, 8, 6); b.hline(0, 160, 156, 6);
+      b.rect(0, 162, W, 6, 2);
+      for (let x = 2; x < 160; x += 6) b.rect(x, 150, 2, 13, 6);
+      b.rect(0, 153, W, 2, 6); b.rect(0, 158, W, 2, 6);
+      b.rect(70, 149, 21, 14, 6); for (let x = 72; x < 90; x += 3) b.rect(x, 151, 1, 11, [6, 0]); b.line(70, 162, 90, 150, 14); b.px(88, 156, 0);
     },
     props: () => [oak(26, 76, 0.9, { apples: true }), oak(56, 84, 0.9, { apples: true }), oak(110, 80, 0.9, { apples: true }), oak(138, 86, 0.9, { apples: true }),
       oak(30, 128, 1, { apples: true }), oak(54, 142, 0.9, { apples: true }), oak(112, 126, 1, { apples: true }), oak(138, 142, 0.9, { apples: true })],
-    blocked: (x, y) => y < 44 || (y > 152 && y < 158 && !(x >= 70 && x <= 90)),
+    blocked: (x, y) => y < 44 || y > 148,
     hotspots: () => [[26, 76], [56, 84], [110, 80], [138, 86], [30, 128], [54, 142], [112, 126], [138, 142]].map(([x, y]) => ({ n: 'apple', r: [x - 12, y - 36, 24, 34], at: [x + (x < 80 ? 9 : -9), y + 2] })),
     look: {
       apple: 'Shiny red apples from the royal orchard.',
+      fence: 'A wooden fence with a locked gate. The orchard ends here.',
       tree: 'Apple trees, planted by the King\'s grandmother.',
     },
     act(v, o, io, c) {
@@ -539,7 +580,7 @@ export const ROOMS = {
   },
 
   crossroads: {
-    name: 'Crossroads', horizon: 48, wolves: true, exits: { n: 'meadow', w: 'orchard', e: 'beach' },
+    name: 'Crossroads', walls: { s: ['hedge'] }, horizon: 48, wolves: true, exits: { n: 'meadow', w: 'orchard', e: 'beach' },
     desc: () => 'Dusty roads meet at a weathered signpost. Nearby, a ring of bright red mushrooms grows in the grass.',
     draw(b, c) {
       sky(b, 40); cloud(b, 110, 14, 1.1); hills(b, 40); treeline(b, 44, 43); ground(b, 48, 2, 10, 121);
@@ -574,7 +615,7 @@ export const ROOMS = {
   },
 
   beach: {
-    name: 'Grey Shore', horizon: 48, exits: { w: 'crossroads', n: 'river' },
+    name: 'Grey Shore', walls: { s: ['rocks'] }, horizon: 48, exits: { w: 'crossroads', n: 'river' },
     desc: (c) => `Waves roll onto a sandy shore littered with driftwood.${c.has('bottle') ? '' : ' A green glass bottle lies half-buried in the sand.'}`,
     draw(b, c) {
       sky(b, 46); cloud(b, 40, 16, 0.9); b.rect(0, 44, W, 4, [9, 1]);

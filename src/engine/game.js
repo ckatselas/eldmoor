@@ -1,5 +1,5 @@
 import { W, H, Buf } from './gfx.js';
-import { ROOMS, ITEMS, DEATHS } from './rooms.js';
+import { ROOMS, ITEMS, DEATHS, drawWalls, wallBlocks } from './rooms.js';
 import { HERO, WOLF } from './sprites.js';
 import { parse } from './parser.js';
 import * as snd from './sound.js';
@@ -90,6 +90,7 @@ export class Game {
     const c = this.ctx;
     const bl = room.blocked ? (px, py) => room.blocked(px, py, c) : (px, py) => py < (room.horizon || 0);
     if (bl(x - 2, y) || bl(x + 2, y) || bl(x, y)) return true;
+    if (wallBlocks(room, x - 2, y) || wallBlocks(room, x + 2, y)) return true;
     for (const p of room.props?.(c) || []) {
       if (!p.foot) continue;
       const [fx, fy, fw, fh] = p.foot;
@@ -123,8 +124,10 @@ export class Game {
     if (this.paused) return;
     const ex = this.room.exits || {};
     // taps near an edge with an exit keep walking off-screen
-    if (x < 4 && ex.w) x = -3; else if (x > W - 5 && ex.e) x = W + 2; else x = Math.max(0, Math.min(W - 1, x));
-    if (y > H - 5 && ex.s) y = H + 2; else y = Math.max(0, Math.min(H - 1, y));
+    // generous edge zones: a tap anywhere near an open edge walks you off the screen
+    const top = this.room.horizon || 0;
+    if (x < 16 && ex.w) x = -3; else if (x > W - 17 && ex.e) x = W + 2; else x = Math.max(0, Math.min(W - 1, x));
+    if (y > H - 14 && ex.s) y = H + 2; else if (ex.n && y < top + 10) y = -3; else y = Math.max(0, Math.min(H - 1, y));
     this.target = { x, y }; this.pending = null;
   }
 
@@ -365,7 +368,7 @@ export class Game {
     const b = this.buf, c = this.ctx;
     if (this.title) { this.drawTitle(b); b.toImageData(img); ctx2d.putImageData(img, 0, 0); return; }
     const room = this.room;
-    if (this.bgDirty || this.bgRoom !== room.id) { this.bg.clear(0); room.draw(this.bg, c); this.bgDirty = false; this.bgRoom = room.id; }
+    if (this.bgDirty || this.bgRoom !== room.id) { this.bg.clear(0); room.draw(this.bg, c); drawWalls(this.bg, room); this.bgDirty = false; this.bgRoom = room.id; }
     b.copyFrom(this.bg);
     room.anim?.(b, c, this.t);
     const list = [...(room.props?.(c) || [])];
