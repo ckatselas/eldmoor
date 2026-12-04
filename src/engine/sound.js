@@ -45,9 +45,31 @@ export function unlock() {
 if (typeof window !== 'undefined') {
   const kick = () => { unlock(); if (ac && ac.state === 'running' && tag && !tag.paused) ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach((e) => window.removeEventListener(e, kick, true)); };
   ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach((e) => window.addEventListener(e, kick, true));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running') ac.resume().catch(() => {}); });
+  // Leaving the app (home button, app switcher, lock screen): silence everything.
+  let away = false;
+  const goAway = () => {
+    if (away) return;
+    away = true;
+    stop();
+    try { tag?.pause(); } catch (e) { /* */ }
+    try { ac?.suspend(); } catch (e) { /* */ }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) { /* */ }
+  };
+  const comeBack = () => {
+    if (!away) return;
+    away = false;
+    if (!ac) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* */ }
+    ac.resume().catch(() => {});
+    if (tag && on) tag.play().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => (document.hidden ? goAway() : comeBack()));
+  window.addEventListener('pagehide', goAway);
+  window.addEventListener('blur', () => { if (document.hidden) goAway(); });
+  window.addEventListener('pageshow', () => { if (!document.hidden) comeBack(); });
+  window.addEventListener('focus', comeBack);
 }
-export const setOn = (v) => { on = v; if (!v) stop(); };
+export const setOn = (v) => { on = v; if (!v) { stop(); try { tag?.pause(); } catch (e) { /* */ } } };
 export const isOn = () => on;
 
 const N = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
