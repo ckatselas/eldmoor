@@ -194,7 +194,20 @@ function standing(x, y) {
   };
 }
 const spriteProp = (spr, x, y, foot) => ({ y, foot, draw: (b) => b.sprite(spr, x, y) });
-const glint = (b, x, y, t) => { b.px(x, y, (t >> 4) % 3 === 0 ? 15 : 14); };
+// A star-shaped twinkle that flares up every ~1.5 s, then fades.
+function sparkle(b, x, y, t) {
+  const ph = (t + x * 7) % 90;
+  if (ph >= 18) { if ((t >> 3) % 4 === 0) b.px(x, y - 1, 15); return; }
+  const len = ph < 9 ? Math.ceil(ph / 3) : Math.ceil((18 - ph) / 3);
+  b.px(x, y, 15);
+  for (let i = 1; i <= len + 1; i++) { const c = i <= len ? 15 : 14; b.px(x - i, y, c); b.px(x + i, y, c); b.px(x, y - i, c); b.px(x, y + i, c); }
+  if (len >= 2) { b.px(x - 1, y - 1, 14); b.px(x + 1, y - 1, 14); b.px(x - 1, y + 1, 14); b.px(x + 1, y + 1, 14); }
+}
+// A visible gold coin lying on the ground, with a twinkle.
+const glint = (b, x, y, t) => {
+  b.hline(x - 1, x + 1, y, 14); b.hline(x - 1, x + 1, y + 1, 6); b.px(x - 1, y, 15);
+  sparkle(b, x, y - 1, t);
+};
 
 // ---------- the realm ----------
 export const ROOMS = {
@@ -549,7 +562,7 @@ export const ROOMS = {
       road(b, [[0, 108], [40, 112], [66, 120]], 6); road(b, [[66, 120], [68, 168]], 6);
       if (c.is('roped')) b.line(64, 46, 64, 106, 14);
     },
-    anim(b, c, t) { if (!c.has('horn')) glint(b, 70, 27, t); for (let i = 0; i < 4; i++) b.px(138 + ((i * 7 + (t >> 4)) % 22), 64 + i * 22, 15); },
+    anim(b, c, t) { if (!c.has('horn')) sparkle(b, 70, 26, t); for (let i = 0; i < 4; i++) b.px(138 + ((i * 7 + (t >> 4)) % 22), 64 + i * 22, 15); },
     props: () => [{
       y: 112, foot: [56, 107, 9, 6],
       draw(b) {
