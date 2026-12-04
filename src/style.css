@@ -1,9 +1,14 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: #000; color: #fff; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; background: #000; color: #fff; overscroll-behavior: none; overflow: hidden; }
 body { font-family: 'VT323', 'Courier New', monospace; font-size: 22px; -webkit-user-select: none; user-select: none; }
-#root { min-height: 100%; display: flex; justify-content: center; align-items: center; }
-.app { width: 100%; max-width: min(720px, calc((100dvh - 210px) * 320 / 202)); min-width: min(100vw, 320px); display: flex; flex-direction: column;
+#root { height: 100%; }
+.app { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); margin: 0 auto;
+  width: 100%; max-width: min(720px, calc((var(--vvh, 100dvh) - 210px) * 320 / 202)); min-width: min(100vw, 320px);
+  display: flex; flex-direction: column; justify-content: safe center; overflow: hidden;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+/* keyboard open: game screen pinned to the top, command line right under it, verbs hidden */
+.kb .app { justify-content: flex-start; padding-top: 0; padding-bottom: 0; max-width: min(720px, calc((var(--vvh, 100dvh) - 74px) * 320 / 202)); }
+.kb .verbs, .kb .hint { display: none; }
 .status { background: #fff; color: #000; display: flex; justify-content: space-between; align-items: center; padding: 0 8px; height: 28px; font-size: 22px; }
 .statusR { display: flex; gap: 10px; align-items: center; }
 button.link { background: none; border: 0; color: #000; font: inherit; padding: 0; cursor: pointer; }

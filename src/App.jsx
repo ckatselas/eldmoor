@@ -46,6 +46,29 @@ export default function App() {
     return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, []);
 
+  // Track the *visible* area (iOS keyboard shrinks it and scrolls the page underneath).
+  useEffect(() => {
+    const vv = window.visualViewport, root = document.documentElement;
+    const fit = () => {
+      const h = vv ? vv.height : window.innerHeight, top = vv ? vv.offsetTop : 0;
+      root.style.setProperty('--vvh', `${h}px`);
+      root.style.setProperty('--vvt', `${top}px`);
+      const touch = window.matchMedia?.('(pointer: coarse)').matches;
+      root.classList.toggle('kb', !!touch && document.activeElement === input.current);
+    };
+    fit();
+    vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit);
+    window.addEventListener('resize', fit);
+    const el = input.current;
+    const onFocus = () => { fit(); setTimeout(fit, 50); setTimeout(fit, 350); };
+    const onBlur = () => { document.documentElement.classList.remove('kb'); setTimeout(() => { window.scrollTo(0, 0); fit(); }, 50); };
+    el.addEventListener('focus', onFocus); el.addEventListener('blur', onBlur);
+    return () => {
+      vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit);
+      window.removeEventListener('resize', fit); el.removeEventListener('focus', onFocus); el.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
   const g = () => game.current;
   const begin = () => { snd.unlock(); snd.sfx('theme'); g().start(); setScore(0); setScreen('play'); };
   const pos = (e) => { const r = cv.current.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
