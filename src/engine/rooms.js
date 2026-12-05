@@ -1,5 +1,5 @@
 import { W, H, rng } from './gfx.js';
-import { KING, WOMAN, BEAR, LANTERN, BOTTLE } from './sprites.js';
+import { KING, WOMAN, BEAR, LANTERN, BOTTLE, EAGLE } from './sprites.js';
 
 // ---------- helpers ----------
 const inR = (x, y, rx, ry, rw, rh) => x >= rx && x < rx + rw && y >= ry && y < ry + rh;
@@ -245,9 +245,13 @@ export const ROOMS = {
     },
     act(v, o, io, c) {
       if (is(v, o, ['talk'], ['king', null])) {
-        c.score('talk_king', 2);
+        c.score('talk_king', 1);
         const need = [['lantern', "the Warden's Lantern"], ['horn', 'the Silver Horn'], ['sunstone', 'the Sunstone']].filter(([k]) => !c.has(k)).map((x) => x[1]);
-        c.say(need.length ? `"You still seek ${need.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Search every corner of the realm, Sir Wren. The old folk of the land may know more than they let on."` : '"You have them all!"');
+        const tips = [];
+        if (!c.has('lantern')) tips.push('The Lantern was carried off by thieves who fled toward the Grey Peaks.');
+        if (!c.has('horn')) tips.push('The Horn was snatched from the battlements by a great sea eagle. It nests somewhere on the eastern cliffs.');
+        if (!c.has('sunstone')) tips.push('The Sunstone was sealed in the crypt of the old chapel. My grandfather said its door answers only to the Silver Horn.');
+        c.say(need.length ? `"You still seek ${need.join(', ').replace(/, ([^,]*)$/, ' and $1')}.\n\n${tips.join(' ')}"` : '"You have them all!"');
         return true;
       }
       if (v === 'give' && io === 'king') { c.say('"Keep it for now, Sir Wren. Return when you have all three relics."'); return true; }
@@ -304,9 +308,10 @@ export const ROOMS = {
     },
     anim(b, c, t) { if (!c.is('coin1')) glint(b, 118, 142, t); },
     props: () => [standing(40, 86), standing(62, 90), standing(66, 104), standing(40, 112), standing(16, 104), standing(18, 90)],
-    hotspots: (c) => [{ n: 'stones', r: [8, 66, 66, 48] }, ...(c.is('coin1') ? [] : [{ n: 'coin', r: [112, 136, 12, 10], at: [118, 144] }])],
+    hotspots: (c) => [{ n: 'stones', r: [8, 66, 66, 48], at: [40, 122] }, ...(c.is('coin1') ? [] : [{ n: 'coin', r: [112, 136, 12, 10], at: [118, 144] }])],
     look: {
-      stones: 'Six weathered standing stones. Faint runes spiral around each one, but you cannot read them.',
+      stones: (c) => { c.score('runes', 2); return 'Six weathered standing stones. Three of them still bear clear runes. Reading around the circle from the tallest stone you find: first a MOON, then a STAR, and last a SUN.'; },
+      runes: (c) => { c.score('runes', 2); return 'Following the circle from the tallest stone: first a MOON, then a STAR, and last a SUN.'; },
       grass: (c) => (c.is('coin1') ? 'Soft grass and wildflowers.' : 'Among the wildflowers to the southeast, something small and golden catches the sun.'),
       coin: (c) => (c.is('coin1') ? 'You already found the coin here.' : 'A gold coin lies half-hidden in the grass.'),
     },
@@ -353,7 +358,7 @@ export const ROOMS = {
       if (v === 'get' && o === 'rope') {
         if (c.is('rope')) return c.say('There\'s no more rope here.'), true;
         if (!c.near(124, 92, 20)) return c.far(), true;
-        c.set('rope'); c.add('rope'); c.score('rope', 4); c.sfx('get'); c.say('You lift the coil of rope off the old post. It\'s long and sturdy.'); return true;
+        c.set('rope'); c.add('rope'); c.score('rope', 2); c.sfx('get'); c.say('You lift the coil of rope off the old post. It\'s long and sturdy.'); return true;
       }
       if (v === 'get' && (o === 'coin' || o === 'reeds') && !c.is('coin2')) return c.coin('coin2', 104, 136, 'You part the reeds and find a gold coin tangled in the stems.');
       return false;
@@ -362,7 +367,7 @@ export const ROOMS = {
 
   lake: {
     at: [0, 1], name: 'Mirror Lake', walls: { w: ['hedge', 40] }, horizon: 52, exits: { n: 'mountain', e: 'gate', s: 'swamp' },
-    desc: () => 'A still blue lake reflects the sky like a mirror. A rickety wooden dock juts out over the water.',
+    desc: (c) => `A still blue lake reflects the sky like a mirror. A rickety wooden dock juts out over the water.${c.is('rod') ? '' : ' An old fishing rod leans against the dock post.'} Fish rise lazily out in the deep water.`,
     draw(b) {
       skyW(b, this); hillsW(b, this); treesW(b, this);
       groundW(b, 2, 10, 41); flowers(b, 130, 9);
@@ -372,16 +377,30 @@ export const ROOMS = {
       b.rect(96, 92, 30, 6, 6); for (let x = 98; x < 126; x += 3) b.rect(x, 92, 1, 6, [6, 0]);
       b.rect(97, 98, 1, 4, 0); b.rect(108, 98, 1, 3, 0);
     },
+    props: (c) => (c.is('rod') ? [] : [{ y: 92, draw(b) { b.line(124, 91, 132, 70, 6); b.line(132, 70, 133, 84, 15); b.rect(122, 86, 3, 6, 6); } }]),
     anim(b, c, t) { for (let i = 0; i < 8; i++) { const x = 20 + (i * 13 + (t >> 4)) % 76; b.px(x, 80 + (i * 9) % 34, 11); } if (!c.is('coin3')) glint(b, 101, 95, t); },
     hazard: (x, y) => (inE(x, y, 60, 98, 53, 25) && !(x >= 96 && y >= 90 && y <= 99) ? 'lake' : null),
-    hotspots: (c) => [{ n: 'water', r: [4, 70, 90, 56] }, { n: 'dock', r: [94, 90, 34, 10], at: [104, 96] }, ...(c.is('coin3') ? [] : [{ n: 'coin', r: [97, 91, 8, 7], at: [104, 96] }])],
+    hotspots: (c) => [{ n: 'water', r: [4, 70, 90, 56], at: [100, 95] }, { n: 'dock', r: [94, 90, 34, 10], at: [104, 96] }, ...(c.is('rod') ? [] : [{ n: 'rod', r: [120, 68, 16, 24], at: [128, 98] }]), ...(c.is('coin3') ? [] : [{ n: 'coin', r: [97, 91, 8, 7], at: [104, 96] }])],
     look: {
       water: 'The water is clear near the shore and black in the middle. It looks very deep.',
       dock: (c) => (c.is('coin3') ? 'A rickety old dock. Mind the gaps.' : 'A rickety old dock. Near its end, something gold is wedged between two planks!'),
+      rod: (c) => (c.is('rod') ? 'You took the rod.' : 'An old fishing rod with line and a hook, but no bait.'),
       coin: (c) => (c.is('coin3') ? 'Nothing more here.' : 'A gold coin, stuck between the planks of the dock.'),
     },
     act(v, o, io, c) {
       if (v === 'get' && (o === 'coin' || o === 'dock') && !c.is('coin3')) return c.coin('coin3', 102, 95, 'You kneel on the dock and work a gold coin free from between the planks.');
+      if (v === 'get' && o === 'rod' && !c.is('rod')) {
+        if (!c.near(128, 96, 18)) return c.far(), true;
+        c.set('rod'); c.add('rod'); c.score('rod', 2); c.sfx('get'); c.say('You pick up the old fishing rod. The line and hook are fine, but there\'s no bait.'); return true;
+      }
+      if (v === 'fish' || (v === 'use' && o === 'rod') || (v === 'get' && o === 'fish')) {
+        if (!c.has('rod')) return c.say('You\'d need a fishing rod.'), true;
+        if (c.has('fish') || c.is('eagle')) return c.say('One fish is plenty.'), true;
+        if (!c.near(104, 95, 22)) return c.say('The water by the shore is too shallow. Fish from the end of the dock.'), true;
+        if (!c.has('worm')) return c.say('You cast the bare hook into the lake and wait... and wait. Nothing bites. You need some bait.'), true;
+        c.remove('worm'); c.add('fish'); c.score('fish', 4); c.sfx('get');
+        c.say('You bait the hook with the wriggling sandworm and cast it far out. Almost at once the line jerks! You haul in a fat silver lake trout.'); return true;
+      }
       return false;
     },
   },
@@ -445,7 +464,7 @@ export const ROOMS = {
       if ((v === 'give' && io === 'bear') || (v === 'throw' && io === 'bear')) {
         if (c.is('bear')) return c.say('The bear is gone.'), true;
         if (o === 'honey' && c.has('honey')) {
-          c.remove('honey'); c.set('bear'); c.score('bear', 8); c.sfx('score');
+          c.remove('honey'); c.set('bear'); c.score('bear', 6); c.sfx('score');
           c.say('You set the jar of honey down and nudge it toward the bear. Its nose twitches... It opens one eye, sniffs, and grabs the jar.\n\nHumming happily, the bear shuffles out of the cave with its prize, leaving the glowing lantern behind!');
         } else if (o === 'apple' && c.has('apple')) c.say('The bear twitches its nose at the apple, but goes on snoring. It has a sweeter tooth than that.');
         else if (o && c.has(o)) c.say('The bear doesn\'t stir. That won\'t interest it.');
@@ -489,7 +508,7 @@ export const ROOMS = {
         if (c.has('honey') || c.is('bear')) return c.say('You\'ve taken all the honey you need. Best leave the bees in peace.'), true;
         if (!c.near(108, 100, 22)) return c.far(), true;
         if (!c.has('jar')) { c.say('Honey oozes from the hive, sticky and golden. You\'d need something to carry it in.'); return true; }
-        c.remove('jar'); c.add('honey'); c.score('honey', 6); c.sfx('get');
+        c.remove('jar'); c.add('honey'); c.score('honey', 4); c.sfx('get');
         c.say('Moving slowly so you don\'t upset the bees, you scoop golden honey into the clay jar and cork it.'); return true;
       }
       if (v === 'climb' && o === 'tree') { c.say('The branches are full of bees. You think better of it.'); return true; }
@@ -499,7 +518,7 @@ export const ROOMS = {
 
   chapel: {
     at: [2, 0], name: 'Ruined Chapel', horizon: 0, exits: { w: 'forest', e: 'cliff', s: 'meadow' },
-    desc: (c) => (c.is('door') ? `The ruined chapel's stone door has sunk into the ground.${c.has('sunstone') ? ' The alcove behind it is empty.' : ' On the altar beyond it, the Sunstone blazes with golden light!'}`
+    desc: (c) => (c.is('door') ? 'The ruined chapel\'s stone door has sunk into the ground. Steps lead down into a black crypt beyond.'
       : 'The roofless ruins of an old chapel. A great stone slab blocks the doorway. A horn is carved into it.'),
     draw(b, c) {
       skyW(b, this); hillsW(b, this); treesW(b, this, -12, W + 12, (w) => clamp01((w - 270) / 50)); pinesW(b, this);
@@ -517,33 +536,100 @@ export const ROOMS = {
         b.rect(72, 46, 16, 32, 7); b.ellipse(80, 46, 8, 6, 7); b.rect(72, 46, 16, 1, 8);
         b.line(75, 60, 83, 56, 14); b.line(83, 56, 85, 53, 14); b.line(75, 61, 84, 57, 14); b.px(74, 60, 14); b.px(74, 61, 14);
       } else {
-        b.rect(72, 46, 16, 32, 0); b.ellipse(80, 46, 8, 6, 0); b.rect(74, 64, 12, 4, 7); b.rect(76, 68, 8, 10, 8);
+        b.rect(72, 46, 16, 32, 0); b.ellipse(80, 46, 8, 6, 0); for (let i = 0; i < 4; i++) b.hline(74 + i, 85 - i, 76 - i * 3, 8);
       }
       b.poly([30, 136, 34, 130, 42, 132, 46, 138], 8); b.poly([118, 128, 124, 120, 132, 124, 134, 130], 8);
     },
     anim(b, c, t) {
-      if (c.is('door') && !c.has('sunstone')) { b.ellipse(80, 61, 3, 2, 14); b.px(80, 61, 15); const k = (t >> 3) % 4; b.px(80 + [0, 4, 0, -4][k], 61 + [-3, 0, 3, 0][k], 15); }
+
     },
     props: () => [rock(130, 150, 6, 4)],
-    blocked: (x, y) => y < 80 || (y < 84 && x > 26 && x < 134),
-    hotspots: (c) => [{ n: 'door', r: [70, 38, 20, 40], at: [80, 88] }, { n: 'chapel', r: [26, 12, 108, 66] }, ...(c.is('door') && !c.has('sunstone') ? [{ n: 'sunstone', r: [74, 56, 12, 10], at: [80, 88] }] : [])],
+    blocked: (x, y, c) => (c.is('door') && x >= 74 && x <= 86 && y >= 74 ? false : y < 80 || (y < 84 && x > 26 && x < 134)),
+    trigger(c) { if (c.is('door') && c.s.y < 78 && c.s.x >= 74 && c.s.x <= 86) c.go('crypt', 80, 158); },
+    hotspots: (c) => [{ n: 'door', r: [70, 38, 20, 40], at: [80, 88] }, { n: 'chapel', r: [26, 12, 108, 66] }],
     look: {
-      door: (c) => (c.is('door') ? 'The stone slab has sunk into the earth, opening the way to the altar.' : 'A massive stone slab with no handle or keyhole. Above a carved horn are the words:\n"LET THE SILVER VOICE BE HEARD, AND I SHALL YIELD."'),
+      door: (c) => (c.is('door') ? 'The stone slab has sunk into the earth. Worn steps lead down into the darkness of a crypt.' : 'A massive stone slab with no handle or keyhole. Above a carved horn are the words:\n"LET THE SILVER VOICE BE HEARD, AND I SHALL YIELD."'),
       chapel: 'Moss covers the broken walls. Long ago, the keepers of the Sunstone prayed here.',
-      sunstone: (c) => (c.is('door') && !c.has('sunstone') ? 'The Sunstone! A golden crystal that glows like a captured sunrise.' : 'You see no sunstone here.'),
-      altar: (c) => (c.is('door') ? 'A small stone altar in an alcove behind the door.' : 'You can\'t see an altar. The door is shut.'),
+
     },
     act(v, o, io, c) {
       if (v === 'blow' && o === 'horn' && c.has('horn')) {
         if (c.is('door')) return c.say('The horn rings out across the ruins.'), true;
-        c.sfx('horn'); c.set('door'); c.score('door', 6);
-        c.say('You raise the Silver Horn and blow. A clear, bright note rings through the ruins...\n\nThe carved horn on the stone door glows. With a deep grinding rumble, the great slab sinks into the earth! Golden light spills out from the alcove behind it.', () => c.sfx('door'));
+        c.sfx('horn'); c.set('door'); c.score('door', 4);
+        c.say('You raise the Silver Horn and blow. A clear, bright note rings through the ruins...\n\nThe carved horn on the stone door glows. With a deep grinding rumble, the great slab sinks into the earth! Worn steps lead down into a pitch-black crypt.', () => c.sfx('door'));
         return true;
       }
       if (['open', 'push'].includes(v) && o === 'door') { c.say(c.is('door') ? 'It\'s already open.' : 'You push with all your strength. The slab doesn\'t move a hair. The carving seems to be a clue.'); return true; }
-      if (v === 'get' && (o === 'sunstone' || o === 'stones') && c.is('door') && !c.has('sunstone')) {
-        if (!c.near(80, 86, 18)) return c.far(), true;
-        c.add('sunstone'); c.score('sunstone', 10); c.sfx('get'); c.say('You lift the Sunstone from the altar. It\'s warm, like holding a little piece of summer. Another relic found!'); return true;
+      if (v === 'enter' && ['door', 'chapel', 'crypt', null].includes(o)) {
+        if (!c.is('door')) return c.say('The stone door is sealed shut.'), true;
+        if (!c.near(80, 86, 26)) return c.far(), true;
+        c.go('crypt', 80, 158); return true;
+      }
+      return false;
+    },
+  },
+
+  crypt: {
+    name: 'Crypt', horizon: 60, exits: { s: ['chapel', 80, 88] },
+    desc: (c) => (!c.has('lantern') ? 'It is pitch black. You can\'t see a thing, and the air smells of old stone and older bones. Going further without a light would be very foolish.'
+      : `By the steady glow of the Warden's Lantern you see a vaulted crypt lined with old tombs. On the far wall three runes are carved into stone blocks: a SUN, a MOON and a STAR.${c.is('altar') ? (c.has('sunstone') ? ' The altar stands open and empty.' : ' The altar stands open, and the Sunstone blazes upon it!') : ' Before them stands a stone altar with a closed lid. Words are carved along its edge.'}`),
+    draw(b, c) {
+      b.clear(0);
+      if (!c.has('lantern')) { b.poly([66, 168, 94, 168, 88, 150, 72, 150], [8, 0]); return; }
+      b.rect(0, 0, W, 64, 8); stoneLines(b, 0, 0, W, 64);
+      b.poly([0, 0, 40, 0, 0, 40], 0); b.poly([160, 0, 120, 0, 160, 40], 0);
+      b.rect(0, 64, W, H - 64, [8, 0]);
+      for (let y = 70; y < H; y += 10) b.hline(0, W - 1, y, 0);
+      [[52, 'sun'], [80, 'moon'], [108, 'star']].forEach(([x, rune]) => {
+        b.rect(x - 9, 22, 18, 18, 7); b.rect(x - 9, 22, 18, 1, 15); b.rect(x - 9, 39, 18, 1, 0);
+        if (rune === 'sun') { b.ellipse(x, 31, 3, 3, 14); for (const [dx, dy] of [[0, -6], [0, 6], [-6, 0], [6, 0], [-4, -4], [4, 4], [-4, 4], [4, -4]]) b.px(x + dx, 31 + dy, 14); }
+        if (rune === 'moon') { b.ellipse(x, 31, 5, 5, 15); b.ellipse(x + 3, 30, 4, 4, 7); }
+        if (rune === 'star') { b.line(x, 25, x, 37, 11); b.line(x - 6, 31, x + 6, 31, 11); b.line(x - 4, 27, x + 4, 35, 11); b.line(x + 4, 27, x - 4, 35, 11); }
+      });
+      b.rect(62, 52, 36, 16, 7); b.rect(62, 52, 36, 2, 15); b.rect(64, 66, 32, 2, 8);
+      if (c.is('altar')) { b.rect(66, 52, 28, 4, 0); b.rect(88, 46, 12, 4, 7); }
+      else b.hline(64, 95, 60, 8);
+      [[26, 96], [134, 96], [26, 136], [134, 136]].forEach(([x, y]) => { b.rect(x - 12, y - 6, 24, 10, 7); b.rect(x - 12, y - 6, 24, 1, 15); b.line(x - 2, y - 4, x + 2, y - 4, 8); b.line(x, y - 5, x, y + 1, 8); });
+    },
+    anim(b, c, t) {
+      if (!c.has('lantern')) return;
+      if (c.is('altar') && !c.has('sunstone')) { b.ellipse(80, 51, 3, 2, 14); b.px(80, 51, 15); sparkle(b, 80, 50, t); }
+      const lit = c.s.flags.seq || '';
+      [[52, 'sun'], [80, 'moon'], [108, 'star']].forEach(([x, r]) => { if (lit.split(',').includes(r)) { b.hline(x - 9, x + 8, 42, 14); } });
+    },
+    props: () => [],
+    blocked: (x, y) => y < 70 || (y < 74 && x > 60 && x < 100) || [[26, 96], [134, 96], [26, 136], [134, 136]].some(([tx, ty]) => x > tx - 15 && x < tx + 15 && y > ty - 4 && y < ty + 6),
+    hazard: (x, y, c) => (!c.has('lantern') && y < 140 ? 'grave' : null),
+    onEnter(c) { if (!c.has('lantern')) c.say('You creep down the worn steps into total darkness. You can\'t see your own hand in front of your face. It would be dangerous to go on without a light.'); else c.score('crypt', 2); },
+    hotspots: (c) => (!c.has('lantern') ? [] : [
+      { n: 'sun', r: [43, 22, 18, 18], at: [70, 80] }, { n: 'moon', r: [71, 22, 18, 18], at: [80, 80] }, { n: 'star', r: [99, 22, 18, 18], at: [90, 80] },
+      ...(c.is('altar') && !c.has('sunstone') ? [{ n: 'sunstone', r: [72, 44, 16, 10], at: [80, 80] }] : []),
+      { n: 'altar', r: [60, 50, 40, 20], at: [80, 80] }, { n: 'grave', r: [10, 86, 32, 60] }, { n: 'grave', r: [118, 86, 32, 60] }]),
+    look: {
+      altar: (c) => (c.is('altar') ? 'The altar lid has slid aside.' : 'A heavy stone altar with a closed lid. Carved along its edge:\n"PRESS THE SIGNS AS THE STONES REMEMBER."'),
+      runes: 'Three carved blocks on the wall: a SUN, a MOON and a STAR. They look as if they could be pressed.',
+      sun: 'A carved sun with eight rays.', moon: 'A carved crescent moon.', star: 'A carved star.',
+      grave: 'Ancient tombs of the Sunstone\'s keepers. Rest well.',
+      sunstone: 'The Sunstone! A golden crystal that glows like a captured sunrise.',
+    },
+    act(v, o, io, c) {
+      if (!c.has('lantern') && !['inv', 'help', 'save', 'restore', 'restart', 'score', 'sound'].includes(v)) {
+        if (v === 'look') return c.say('It is far too dark to see anything.'), true;
+        if (v) return c.say('You fumble around in the dark, but you can\'t see what you\'re doing. You need a light.'), true;
+      }
+      if (['push', 'use', 'open'].includes(v) && ['sun', 'moon', 'star'].includes(o)) {
+        if (c.is('altar')) return c.say('The runes no longer move.'), true;
+        if (!c.near(80, 80, 30)) return c.far(), true;
+        const seq = (c.s.flags.seq ? c.s.flags.seq.split(',') : []).concat(o), want = ['moon', 'star', 'sun'];
+        if (seq.some((r, i) => r !== want[i])) { c.set('seq', ''); c.sfx('bump'); c.say(`The ${o.toUpperCase()} rune sinks with a click... then all the runes grind back into place. That wasn't right.`); return true; }
+        if (seq.length < 3) { c.set('seq', seq.join(',')); c.sfx('score'); c.say(`The ${o.toUpperCase()} rune sinks into the wall with a satisfying click and stays down.`); return true; }
+        c.set('seq', seq.join(',')); c.set('altar'); c.score('altar', 5); c.sfx('door');
+        c.say('The SUN rune sinks into the wall. Deep in the stone, something heavy rolls and clunks. With a long scrape, the lid of the altar slides aside, and golden light fills the crypt. The Sunstone!'); return true;
+      }
+      if (['open', 'push'].includes(v) && o === 'altar' && !c.is('altar')) { c.say('The lid is far too heavy to shift by hand. The carving on its edge must be a clue.'); return true; }
+      if (v === 'get' && o === 'sunstone' && c.is('altar') && !c.has('sunstone')) {
+        if (!c.near(80, 80, 24)) return c.far(), true;
+        c.add('sunstone'); c.score('sunstone', 9); c.sfx('get'); c.say('You lift the Sunstone from the altar. It\'s warm, like holding a little piece of summer. Another relic found!'); return true;
       }
       return false;
     },
@@ -551,7 +637,7 @@ export const ROOMS = {
 
   cliff: {
     at: [3, 0], name: 'Eagle Cliff', horizon: 0, exits: { w: 'chapel', s: 'river' },
-    desc: (c) => `Windswept clifftops above the sea. A huge dead oak stands alone, and an eagle's nest sits high in its bare branches.${c.has('horn') ? '' : ' Something silver glints in the nest.'}`,
+    desc: (c) => `Windswept clifftops above the sea. A huge dead oak stands alone, with a nest high in its bare branches.${c.is('eagle') ? '' : ' A huge sea eagle perches on it, glaring down at you.'}${c.has('horn') ? '' : ' Something silver glints in the nest.'}`,
     draw(b, c) {
       skyW(b, this);
       b.rect(92, 42, 68, 126, 1); b.speckle(92, 44, 68, 124, 9, 70, 3); b.hline(92, 159, 42, [9, 1]);
@@ -562,7 +648,7 @@ export const ROOMS = {
       road(b, [[0, 108], [40, 112], [66, 120]], 6); road(b, [[66, 120], [68, 168]], 6);
       if (c.is('roped')) b.line(64, 46, 64, 106, 14);
     },
-    anim(b, c, t) { if (!c.has('horn')) sparkle(b, 70, 26, t); for (let i = 0; i < 4; i++) b.px(138 + ((i * 7 + (t >> 4)) % 22), 64 + i * 22, 15); },
+    anim(b, c, t) { if (!c.is('eagle')) b.sprite(EAGLE, 72, 27, (t >> 7) % 2 === 1); if (!c.has('horn')) sparkle(b, 66, 26, t); for (let i = 0; i < 4; i++) b.px(138 + ((i * 7 + (t >> 4)) % 22), 64 + i * 22, 15); },
     props: () => [{
       y: 112, foot: [56, 107, 9, 6],
       draw(b) {
@@ -574,10 +660,11 @@ export const ROOMS = {
     }],
     blocked: (x, y) => y < 54,
     hazard: (x) => (x >= 128 ? 'cliff' : null),
-    hotspots: (c) => [{ n: 'nest', r: [62, 22, 16, 10], at: [64, 116] }, { n: 'tree', r: [34, 26, 58, 88], at: [64, 116] }, { n: 'cliff', r: [126, 56, 34, 112] }],
+    hotspots: (c) => [{ n: 'nest', r: [62, 22, 16, 10], at: [64, 116] }, ...(c.is('eagle') ? [] : [{ n: 'eagle', r: [64, 16, 18, 14], at: [64, 118] }]), { n: 'tree', r: [34, 26, 58, 88], at: [64, 116] }, { n: 'cliff', r: [126, 56, 34, 112] }],
     look: {
       tree: (c) => (c.is('roped') ? 'Your rope hangs from a thick branch of the dead oak.' : 'A huge dead oak, bleached grey by the wind. The trunk is smooth, with no low branches to climb.'),
       nest: (c) => (c.has('horn') ? 'An empty eagle\'s nest.' : 'An eagle\'s nest high in the dead oak. Magpie-like, the eagle has collected something silver and shiny.'),
+      eagle: (c) => (c.is('eagle') ? 'The eagle is a speck far out over the sea.' : 'A great sea eagle with a hooked yellow beak and talons like daggers. It watches the waves hungrily for fish, and watches you even more closely.'),
       cliff: 'The cliff drops straight down to the rocks and the crashing sea far below. Don\'t go too close!',
       water: 'Far, far below, waves crash against black rocks.',
     },
@@ -585,16 +672,24 @@ export const ROOMS = {
       if (v === 'throw' && o === 'rope') {
         if (!c.has('rope')) return c.say('You don\'t have a rope.'), true;
         if (!c.near(64, 114, 24)) return c.far(), true;
-        c.remove('rope'); c.set('roped'); c.score('roped', 3); c.sfx('score');
+        c.remove('rope'); c.set('roped'); c.score('roped', 2); c.sfx('score');
         c.say('You swing the rope and toss it over a thick branch of the dead oak. After two tries it holds. Now you can climb up!'); return true;
       }
       if ((v === 'climb' && ['tree', 'rope', 'nest', null].includes(o)) || (v === 'get' && ['horn', 'nest'].includes(o))) {
         if (c.has('horn')) return c.say('The nest is empty now.'), true;
         if (!c.near(64, 114, 24)) return c.far(), true;
         if (!c.is('roped')) return c.say('The dead trunk is smooth and there are no low branches. You can\'t climb it without help.'), true;
+        if (!c.is('eagle')) { c.say('You start up the rope. The eagle shrieks and launches itself at you...'); c.die('eagle'); return true; }
         c.add('horn'); c.score('horn', 10); c.sfx('get');
         c.say('Hand over hand, you climb the rope to the eagle\'s nest. Among the twigs and feathers lies a silver horn engraved with running stags: the Silver Horn of Eldmoor!\n\nYou climb back down with your prize. Another relic found!'); return true;
       }
+      if ((v === 'give' || v === 'throw') && o === 'fish' && (!io || ['eagle', 'nest', 'tree'].includes(io))) {
+        if (!c.has('fish')) return c.say('You don\'t have a fish.'), true;
+        if (!c.near(64, 116, 30)) return c.far(), true;
+        c.remove('fish'); c.set('eagle'); c.score('eagle', 4); c.sfx('score');
+        c.say('You hurl the trout high into the air. The eagle drops from its perch, snatches the fish in its talons and flaps away far out over the sea to enjoy its meal. The nest is unguarded!'); return true;
+      }
+      if (v === 'attack' && o === 'eagle' && !c.is('eagle')) { c.die('eagle'); return true; }
       if (v === 'jump') { c.die('cliff'); return true; }
       return false;
     },
@@ -634,7 +729,7 @@ export const ROOMS = {
       if (v === 'give' && io === 'woman') {
         if (!c.near(84, 104, 30)) return c.far(), true;
         if (o === 'apple' && c.has('apple')) {
-          c.remove('apple'); c.set('jar'); c.add('jar'); c.score('jar', 5); c.sfx('get');
+          c.remove('apple'); c.set('jar'); c.add('jar'); c.score('jar', 4); c.sfx('get');
           c.say('Mother Brisk\'s eyes light up. She crunches into the apple.\n\n"Lovely! Here, dearie, take this." She hands you an empty clay jar. "Just right for honey. Bears go silly for the stuff, you know."'); return true;
         }
         if (c.has(o)) { c.say('"Keep that, dearie. I\'ve no use for it."'); return true; }
@@ -672,7 +767,7 @@ export const ROOMS = {
         if (c.is('apple')) return c.say('The rest of the apples are too high to reach.'), true;
         const trees = [[26, 76], [56, 84], [110, 80], [138, 86], [30, 128], [54, 142], [112, 126], [138, 142]];
         if (!trees.some(([x, y]) => c.near(x, y, 20))) return c.far(), true;
-        c.set('apple'); c.add('apple'); c.score('apple', 4); c.sfx('get'); c.say('You pick a crisp red apple from a low branch.'); return true;
+        c.set('apple'); c.add('apple'); c.score('apple', 3); c.sfx('get'); c.say('You pick a crisp red apple from a low branch.'); return true;
       }
       if (v === 'climb' && o === 'tree') { c.say('The branches are too thin to hold you.'); return true; }
       return false;
@@ -701,7 +796,7 @@ export const ROOMS = {
     act(v, o, io, c) {
       if ((v === 'read' || v === 'look') && o === 'sign') {
         if (!c.near(96, 100, 30)) return c.far(), true;
-        c.score('sign', 3);
+        c.score('sign', 1);
         c.say('The weathered signpost reads:\n\nNORTH - The Stone Circle\nWEST - The Royal Orchard\nEAST - The Shore\n\nSomeone has scratched underneath: "BEWARE THE WOLVES OF THE NORTHERN WOODS."'); return true;
       }
       if (v === 'get' && o === 'mushroom') {
@@ -716,7 +811,7 @@ export const ROOMS = {
 
   beach: {
     at: [3, 2], name: 'Grey Shore', walls: { s: ['rocks'] }, horizon: 52, exits: { w: 'crossroads', n: 'river' },
-    desc: (c) => `Waves roll onto a sandy shore littered with driftwood.${c.has('bottle') ? '' : ' A green glass bottle lies half-buried in the sand.'}`,
+    desc: (c) => `Waves roll onto a sandy shore littered with driftwood.${c.has('bottle') ? '' : ' A green glass bottle lies half-buried in the sand.'} Little coiled worm casts dot the wet sand near the water.`,
     draw(b, c) {
       skyW(b, this);
       b.rect(0, 40, W, 8, [9, 1]); hillsW(b, this, 0, 56); treesW(b, this, -12, 48);
@@ -727,20 +822,27 @@ export const ROOMS = {
       b.poly([136, 48, 160, 48, 160, 168, 122, 168], 1); b.speckle(124, 50, 36, 118, 9, 70, 5);
       b.line(20, 124, 44, 120, 6); b.line(21, 125, 45, 121, 6); b.line(90, 150, 102, 146, 6);
       if (!c.has('bottle')) b.sprite(BOTTLE, 70, 134);
+      [[104, 146], [110, 151], [100, 153], [112, 144]].forEach(([x, y]) => { b.hline(x - 1, x + 1, y, 6); b.px(x, y - 1, 6); b.px(x + 1, y - 1, 7); });
     },
     anim(b, c, t) { const k = Math.sin(t / 30) * 2; b.line(135 + k, 48, 121 + k, 168, 15); for (let i = 0; i < 6; i++) b.px(130 + ((i * 11 + (t >> 3)) % 28), 60 + i * 18, 15); },
     props: () => [rock(40, 74, 8, 5), rock(96, 100, 6, 4)],
     hazard: (x, y) => (x > 136 - (y - 48) * 0.12 + 1 ? 'sea' : null),
-    hotspots: (c) => [{ n: 'water', r: [126, 48, 34, 120] }, ...(c.has('bottle') ? [] : [{ n: 'bottle', r: [64, 126, 12, 10], at: [74, 140] }])],
+    hotspots: (c) => [{ n: 'water', r: [126, 48, 34, 120] }, { n: 'worm', r: [96, 140, 20, 16], at: [106, 156] }, ...(c.has('bottle') ? [] : [{ n: 'bottle', r: [64, 126, 12, 10], at: [74, 140] }])],
     look: {
       water: 'Cold grey waves. The current looks strong.',
       bottle: (c) => (c.has('bottle') ? 'A green glass bottle. There\'s a rolled-up note inside.' : 'A green glass bottle, washed up by the tide. There seems to be a note inside!'),
-      sand: 'Sand, shells and driftwood.',
+      sand: 'Sand, shells and driftwood. Near the waterline, coiled worm casts show where sandworms are burrowing.',
+      worm: 'Little coiled casts in the wet sand. Sandworms are burrowing just underneath. Fish love them.',
     },
     act(v, o, io, c) {
       if (v === 'get' && o === 'bottle' && !c.has('bottle')) {
         if (!c.near(70, 136, 18)) return c.far(), true;
         c.add('bottle'); c.sfx('get'); c.say('You pull the bottle out of the sand. There\'s a rolled-up note inside.'); return true;
+      }
+      if (['get', 'push'].includes(v) && ['worm', 'sand'].includes(o)) {
+        if (c.has('worm') || c.has('fish') || c.is('eagle')) return c.say('You have all the bait you need.'), true;
+        if (!c.near(106, 150, 18)) return c.far(), true;
+        c.add('worm'); c.score('worm', 2); c.sfx('get'); c.say('You dig your fingers into the wet sand beneath a coiled cast and pull out a long, wriggling sandworm. Perfect bait!'); return true;
       }
       return false;
     },
@@ -757,6 +859,9 @@ export const ITEMS = {
   rope: ['a coil of rope', 'A long coil of sturdy hemp rope.'],
   horn: ['the Silver Horn', 'The Silver Horn of Eldmoor, engraved with running stags.'],
   sunstone: ['the Sunstone', 'The Sunstone: a warm golden crystal that glows like a captured sunrise.'],
+  rod: ['a fishing rod', 'An old fishing rod with line and a hook.'],
+  worm: ['a sandworm', 'A long, wriggling sandworm. Excellent bait.'],
+  fish: ['a lake trout', 'A fat silver trout, fresh from Mirror Lake.'],
   bottle: ['a bottle with a note', 'A green glass bottle with a rolled-up note inside.'],
   mushroom: ['a red mushroom', 'A red mushroom with white spots. It smells odd.'],
 };
@@ -770,5 +875,7 @@ export const DEATHS = {
   cliff: 'You step too close to the edge. The crumbling rock gives way, and you plummet onto the rocks far below.',
   bear: 'The bear opens one eye. Then both. That was not a pleasant way to wake up — for either of you.',
   wolf: 'The grey wolf leaps! Your quest ends here, in the jaws of a hungry wolf.',
+  eagle: 'The sea eagle slams into you with its talons out. You lose your grip on the rope and fall... and fall.',
+  grave: 'You stumble forward in the darkness. Your foot finds nothing at all, and you tumble headfirst into an open grave. How fitting.',
   mushroom: 'The mushroom tastes awful. Your vision swims, your knees buckle... You should have listened to the country folk.',
 };

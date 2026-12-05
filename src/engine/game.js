@@ -50,7 +50,7 @@ export class Game {
       win: () => g.win(),
       coin(key, x, y, msg) {
         if (!this.near(x, y, 18)) { this.far(); return true; }
-        this.set(key); g.s.coins++; this.score(key, 4); this.sfx('get'); this.say(msg); return true;
+        this.set(key); g.s.coins++; this.score(key, 3); this.sfx('get'); this.say(msg); return true;
       },
     };
     return this._ctx;
@@ -167,6 +167,9 @@ export class Game {
     if (v === 'use') {
       if (o === 'horn') v = 'blow';
       else if (o === 'rope') v = 'throw';
+      else if (o === 'rod' || o === 'worm') v = 'fish';
+      else if (o === 'fish') v = io ? 'give' : 'throw';
+      else if (['sun', 'moon', 'star'].includes(o)) v = 'push';
       else if (o === 'mushroom') v = 'eat';
       else if (o === 'bottle' || o === 'note') { v = 'read'; o = 'note'; }
       else if ((o === 'honey' || o === 'apple') && io) v = 'give';
@@ -216,6 +219,8 @@ export class Game {
         if (o === 'mushroom' && has('mushroom')) return this.die('mushroom');
         if (o === 'apple' && has('apple')) return this.say('You\'re not that hungry. Maybe someone else needs it more.');
         if (o === 'honey' && has('honey')) return this.say('You dip a finger in. Delicious! But you\'d better save the rest.');
+        if (o === 'fish' && has('fish')) return this.say('Raw? No thanks.');
+        if (o === 'worm' && has('worm')) return this.say('Absolutely not.');
         return this.say(o && has(o) ? 'That isn\'t food.' : 'You have nothing like that to eat.');
       case 'read':
         if (o === 'note' && has('bottle')) {
@@ -244,6 +249,7 @@ export class Game {
       case 'open': return this.say(o && here(o) ? 'It won\'t open.' : 'There\'s nothing here to open.');
       case 'climb': return this.say('There\'s nothing here you can climb.');
       case 'enter': return this.say('You can\'t go in there. Just walk where you want to go.');
+      case 'fish': return this.say(has('rod') ? 'There\'s nowhere to fish here.' : 'You have nothing to fish with.');
       case 'swim': return this.say('In these boots? You\'d sink like a stone.');
       case 'jump': return this.say('You jump up and down. You feel a bit silly.');
       case 'push': return this.say('It won\'t budge.');
@@ -298,7 +304,7 @@ export class Game {
     this.cb.onDeath?.(DEATHS[key] || 'You have died.');
   }
   win() {
-    this.addScore('victory', 15);
+    this.addScore('victory', 12);
     this.won = true; snd.sfx('victory');
     this.cb.onWin?.(this.s.score);
   }

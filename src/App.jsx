@@ -94,8 +94,7 @@ export default function App() {
   const chooseVerb = (v) => {
     snd.unlock();
     if (v === 'use' || v === 'give') {
-      const inv = g().s.inv;
-      if (!inv.length) { g().say('You aren\'t carrying anything.'); return; }
+      if (v === 'give' && !g().s.inv.length) { g().say('You aren\'t carrying anything.'); return; }
       setPicker(v); return;
     }
     setMode({ verb: v });
@@ -179,6 +178,7 @@ export default function App() {
           <div className="msg" onClick={(e) => e.stopPropagation()}>
             <p>{picker === 'give' ? 'Give what?' : 'Use what?'}</p>
             <div className="col">
+              {picker === 'use' && <button onClick={() => { setPicker(null); setMode({ verb: 'use' }); }}>Touch / press something</button>}
               {g().s.inv.map((i) => <button key={i} onClick={() => pick(i)}>{ITEMS[i][0]}</button>)}
               <button className="ghost" onClick={() => setPicker(null)}>Cancel</button>
             </div>

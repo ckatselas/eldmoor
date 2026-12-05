@@ -87,3 +87,14 @@ export const WOLF = [
 export const LANTERN = ['..0..', '.000.', '0eee0', '0efe0', '0eee0', '.000.'];
 export const BOTTLE = ['.f.', '.2.', '222', '2a2', '222'];
 export const HORN = ['.....ff', 'f..fff.', 'fffff..', '.fff...'];
+
+export const EAGLE = [
+  '......fff..',
+  '.....ff0fe.',
+  '.....ffff..',
+  '..88888....',
+  '8888888888.',
+  '.88888888..',
+  '...8888....',
+  '....e.e....',
+];
